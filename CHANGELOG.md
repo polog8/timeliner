@@ -11,7 +11,9 @@ Le document couvre les deux séries de modifications : la reprise initiale, puis
 retours qui ont suivi (débordement des libellés, rafraîchissement automatique,
 correction du FTE), puis l'édition complète depuis le Gantt et trois fonctionnalités
 d'analyse. Les ajouts de la seconde série sont signalés par **[v2]**, ceux de la
-troisième par **[v3]**, celles de la quatrième par **[v4]**.
+troisième par **[v3]**, ceux de la quatrième par **[v4]**, ceux de la cinquième
+par **[v5]** (section 7 : les tracks deviennent automatiques, et le portfolio
+gagne ses vues, ses filtres et ses jeux de plans enregistrés).
 
 ---
 
@@ -382,7 +384,9 @@ fonctionnement d'origine sont conservées :
   `parseDateVal`, `formatDateISO`.
 - Les noms d'onglets et la disposition des colonnes.
 - Le regroupement par stage, une track par ligne de graphique, le stage d'une track
-  défini par son premier livrable.
+  défini par son premier livrable. **[v5]** La track est désormais déduite de la `Ref`
+  quand la colonne est vide — la règle elle-même n'a pas bougé : une valeur explicite
+  l'emporte toujours.
 - La règle de collision, la coloration par densité de Mh/jour, les trois types de
   gates et leurs couleurs.
 - La répartition uniforme de l'effort sur les jours et la courbe FTE mensuelle
@@ -473,3 +477,126 @@ Ce qui n'a **pas** pu être vérifié dans l'environnement de développement :
   dans cet environnement. Google Sheets et Excel recalculent à l'ouverture, les
   valeurs s'affichent donc normalement, mais un outil lisant uniquement le cache
   verra des cellules vides.
+
+---
+
+## 7. Cinquième série **[v5]**
+
+### 7.1 Les tracks disparaissent du plan
+
+La demande : « j'aimerais oublier cette histoire de tracks dans mon plan, ou que ce
+soit automatique ».
+
+- **La colonne `Track` devient `Line`, et elle est masquée** dans le classeur modèle.
+  Personne n'y écrit : laissée vide, le livrable obtient une ligne à lui, nommée
+  d'après sa **`Ref`**. C'est la `Ref` qui identifie l'élément, dans le graphique
+  comme dans la feuille.
+- **Plus aucun nom à inventer.** Déposer une barre sur la jointure entre deux lignes
+  ne demande plus de nommer quoi que ce soit : si le livrable était seul sur sa ligne,
+  seule la position de la ligne change ; s'il partageait une ligne, il en reçoit une à
+  lui, nommée d'après sa `Ref`. La cellule masquée n'est écrite que lorsqu'elle est
+  nécessaire — un livrable qui quitte une ligne partagée, ou une ligne sans `Ref` sur
+  laquelle se rabattre.
+- **L'onglet `tracks` est écrit par l'outil**, plus par vous. Il est réécrit en entier
+  à chaque déplacement, numéroté de dix en dix, et reflète donc exactement le
+  graphique.
+- **Éditeur de livrable** : le champ « Track » est remplacé par **Ref**, et le choix de
+  la ligne devient une liste « — sa propre ligne — » ou une ligne existante. Un
+  livrable créé depuis le Gantt reçoit une `Ref` automatiquement s'il n'en a pas.
+- **Modèle** : les 26 lignes d'exemple n'ont plus de nom de track. Six d'entre elles
+  partagent une ligne avec le livrable précédent, nommée d'après la `Ref` de celui-ci,
+  ce qui montre l'enchaînement sans rien faire inventer.
+
+### 7.2 L'ordre des lignes, corrigé
+
+Le symptôme signalé : « le livrable se retrouve à bouger parfois dans le mauvais
+ordre ». Trois causes, toutes dans la même règle.
+
+- **L'ancienne règle plaçait les tracks déclarées d'abord, les autres après.** Déclarer
+  **une** track pour la positionner l'envoyait donc en haut du graphique au lieu de la
+  laisser là où elle avait été déposée. La règle est maintenant un seul barème
+  numérique : l'ordre déclaré s'il existe, sinon dix fois la position dans le plan, et
+  on trie. Un onglet vide ne change donc rien du tout, une seule entrée déplace
+  exactement une ligne, et un onglet complet décide de tout.
+- **Le client utilisait un autre barème que le serveur** (`1000 + position × 10` contre
+  `position × 10`), de sorte que le point milieu calculé à l'écran ne correspondait à
+  rien côté feuille. Les deux font désormais la même arithmétique.
+- **Une seule track était envoyée après un déplacement.** L'ordre complet est maintenant
+  poussé d'un bloc, et `saveTrackOrder` réécrit l'onglet entier plutôt que de le
+  rapiécer ligne par ligne. Une track présente dans l'onglet mais absente du graphique
+  (tous ses livrables sont garés) conserve son libellé et son stage.
+
+### 7.3 Un défaut mis à nu au passage
+
+Un glisser-déposer appelait `updateTaskFields` avec **tout** le livrable, dont les
+champs qu'il ne touche pas (`title`, `unit`, `amount`…) à `undefined`. Cela ne faisait
+pas de dégât parce que la sérialisation les supprime en chemin — mais s'appuyer sur ce
+détail du transport pour ne pas effacer une colonne n'est pas une garantie. Un
+déplacement n'envoie plus que les champs qu'il modifie.
+
+### 7.4 Le texte des barres, lisible partout
+
+- **Le remplissage « consommé » passait au-dessus du texte.** Un élément positionné en
+  absolu se peint par-dessus le contenu en flux : le libellé était donc lu *à travers*
+  un voile blanc, d'où l'impression de texte délavé. Le libellé passe au-dessus, et le
+  remplissage n'est plus un voile blanc mais la couleur de la barre décalée **dans le
+  sens dont le texte a besoin** — plus clair sous un texte foncé, plus sombre sous un
+  texte blanc. La lisibilité ne peut donc que s'améliorer sur la partie consommée.
+- **Le seuil de bascule du texte était réglé à l'œil.** `scaled < 1.6` faisait passer
+  au blanc à 53 % de la rampe, alors que le blanc ne devient réellement le meilleur
+  choix qu'à 91 % (`scaled` 2,73). Mesuré sur 101 pas : **41 étaient sous le seuil AA
+  de 4,5:1**, dont 37 où le blanc était choisi alors que le foncé était meilleur. La
+  couleur du texte est maintenant mesurée (luminance relative, contraste WCAG), et une
+  couleur sur laquelle aucun des deux ne passe est écartée du milieu jusqu'à ce que
+  l'un d'eux passe. Nouveau décompte : **0 pas en dessous de 4,5**.
+- **Dans le portfolio, le libellé n'était tout simplement pas tracé** sous 42 px de
+  large, ni jamais en mode compact. Il est maintenant placé dans la barre quand il
+  tient, sinon à côté, du côté où il y a la place et sans recouvrir la barre voisine ;
+  et la taille du texte suit la hauteur de ligne au lieu de disparaître.
+
+### 7.5 Portfolio : vues, filtres et jeux de plans
+
+- **Menu « View »** : l'arborescence (sujet → personne → stage, personne → sujet →
+  stage, sujet → personne, personne → sujet, personne → stage, unité → personne →
+  stage, sujet → stage), la hauteur de ligne (compact / normal / large), le placement
+  des libellés, et ce que la couleur des barres veut dire (sujet, personne, unité,
+  stage, ou consommé/prévu). Chaque réglage est retenu par le navigateur.
+- **Filtre par unité** : une pastille par unité, toutes plans confondus, plus
+  « seulement l'unité de chaque personne » qui restreint chaque plan aux livrables de
+  l'unité à laquelle sa personne appartient (nouvelle colonne **Unit** dans le
+  registre). Les totaux du bandeau suivent le filtre — des totaux qui ne bougeraient
+  pas seraient un mensonge.
+- **Jeux de plans enregistrés** : un jeu est une liste nommée de plans, stockée par le
+  script (elle suit donc la personne d'une machine à l'autre) ; *lequel* a été chargé
+  en dernier est retenu par le navigateur, et rouvrir la page y revient. Création,
+  chargement, renommage et suppression depuis la fenêtre ⚙️ Plans.
+- **Les plans illisibles** sont annoncés une fois, en tête de l'arborescence, au lieu
+  de se diluer dans la branche où ils seraient tombés.
+
+### 7.6 Vérification de cette série
+
+- **Backend** : 47 contrôles, dont l'ordre des lignes avec un onglet partiellement
+  rempli, la réécriture complète, la survie d'une ligne non dessinée, et les jeux de
+  plans (création, remplacement sur le même nom, renommage, suppression, refus net
+  quand le stockage de 9 ko serait dépassé).
+- **Navigateur, planner** : 13 contrôles sur un plan **sans colonne de track** —
+  une ligne par `Ref`, dépôt sur une jointure sans aucune invite, ordre complet écrit
+  en dizaines, regroupement puis séparation avec retour au nom d'origine, création
+  d'un livrable avec `Ref` automatique, et ordre identique après rechargement.
+- **Navigateur, portfolio** : 36 contrôles — les sept arborescences, le filtre par
+  unité et son effet sur les totaux, « l'unité de chaque personne », les libellés
+  présents dans les trois densités, les cinq modes de couleur, le plan illisible, et
+  l'aller-retour complet sur un jeu de plans depuis un second onglet.
+- **Contraste** : les 101 pas de la rampe, les barres du planner et du portfolio dans
+  tous les modes de couleur, **et** le texte au-dessus du remplissage consommé.
+  Minimum mesuré : 4,51 sur la rampe, 4,60 sur les barres, 7,18 au-dessus du
+  remplissage.
+- **Modèle** : 13 contrôles à travers le vrai backend (19 lignes dessinées, noms issus
+  des `Ref`, enchaînements corrects, insertion entre deux) et les **7 formules du
+  classeur réévaluées** avec un moteur Python, dont le nouveau décompte des lignes
+  distinctes (19), qui concorde avec le backend.
+
+Les limites déjà signalées tiennent toujours : le code n'a jamais tourné dans un vrai
+projet Apps Script, le CDN Tailwind reste bloqué par le proxy (seul le canevas du
+Gantt, qui a sa propre feuille de style, est vérifié à l'écran), et le classeur ne
+contient pas de valeurs calculées en cache.

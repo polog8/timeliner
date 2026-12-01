@@ -26,7 +26,7 @@ The tool matches tab names in lowercase and finds them under no other spelling.
 | `gates-system` | yes, row 1 | `A` = gate name, `B` = date. Red dashed line. |
 | `gates-hc` | yes, row 1 | Same shape. Purple dashed line, H/C badge. |
 | `mg-hc` | yes, row 1 | Same shape. Orange dotted line, H/C badge. |
-| `tracks` | yes, row 1 | **Optional.** `A` = track id, `B` = label, `C` = order, `D` = stage. |
+| `tracks` | written by the tool | **Optional.** `A` = line id, `B` = label, `C` = order, `D` = stage. |
 | `capacity` | yes, row 1 | **Optional.** `A` = unit, `B` = from, `C` = to, `D` = FTE. |
 | `baseline` | written by the tool | **Optional.** Filled in by “Capture baseline”. |
 
@@ -37,10 +37,10 @@ is simply not drawn. Extra tabs of your own are safe — only these five are rea
 
 | Col | Header | Meaning |
 |---|---|---|
-| A | Ref | Your own reference. Used as the track ID only when `C` is empty. |
+| A | **Ref** | Your own reference, and what identifies the deliverable. It is also the name of the chart row it gets, unless `C` says otherwise. |
 | B | Title | Shown on the bar. Square brackets are stripped. |
-| C | **Track** | One chart row per distinct value. See below. |
-| D | Stage | Which band the track sits in. Fill on the track's first row; the rest inherit. |
+| C | Line | **Hidden, and written by the planner.** Leave it empty. See below. |
+| D | Stage | Which band the row sits in. Fill on the row's first deliverable; the rest inherit. |
 | E | Amount | A number: man-hours, or money when `K` says `EUR`. |
 | F | Start | A real date, or `N/A` to park the row. |
 | G | End | A real date, inclusive. |
@@ -52,26 +52,28 @@ is simply not drawn. Extra tabs of your own are safe — only these five are rea
 | M | Consumed | Hours actually booked, cumulative since the deliverable started. Fills the bar against the plan. |
 
 Columns can be moved if you rename the header — the planner recognises `Title/Titre`,
-`Track/ID`, `Stage/Phase`, `Amount/Montant`, `Start/Debut`, `End/Fin`, `Currency/Devise`,
+`Line/Track/Lane`, `Stage/Phase`, `Amount/Montant`, `Start/Debut`, `End/Fin`, `Currency/Devise`,
 `Unit/Departement` among others. Leave the layout alone and you never have to think about it.
 
 ## The four rules that matter
 
-**A track stated in column `C` always wins.** Only a deliverable that has no track
-of its own gets one derived: first from its `Ref` in column `A`, and failing that
-from its row position (`Track_1`, `Track_2`…). Those derived names are what chain
-deliverables together when the column is left empty; the moment you type a track,
-that is where the deliverable sits, and dragging it onto another track writes the
-new one back into column `C`.
+**A deliverable gets a chart row of its own, named after its `Ref`.** Column `C` is
+hidden and you are not meant to type in it. Leave it empty and the deliverable is alone
+on a row called after column `A`; if `A` is empty too, the row falls back to the sheet
+position (`Track_1`, `Track_2`…), which works but tells you nothing. A value in `C`
+always wins, and the planner is what puts one there: drag a bar onto another
+deliverable's row and the row's name is written into `C` for you.
 
-**A track is a chart row.** Deliverables sharing a value in column `C` stack on the same
-line. Two that overlap in time are flagged as a **collision** (red, pulsing) — that is the
-point of the field: it tells you the same thread of work is booked twice.
+**A row can hold several deliverables.** Any that share a value in column `C` stack on
+the same line — the usual case being a sequence of stages on one thread of work. Two
+that overlap in time are flagged as a **collision** (red, pulsing): it means the same
+thread is booked twice. To pull one back out, drop it on the seam between two rows and
+it gets a row of its own again, named after its `Ref`.
 
-**A track belongs to exactly one stage.** The stage is taken from the first row of that
-track that declares one, and applied to all of its deliverables. Leave `D` blank on the
-follow-up rows — that is the intended use. Do not spread one track across several stages;
-give the later work its own track instead.
+**A row belongs to exactly one stage.** The stage is taken from the first deliverable on
+that row that declares one, and applied to the rest. Leave `D` blank on the follow-up
+rows — that is the intended use. Do not spread one row across several stages; give the
+later work a row of its own instead.
 
 **A row is only plotted when both dates are readable.** `N/A` or blank parks it; the count
 of skipped rows is reported when the sheet loads. Type real dates — `dd/mm/yyyy` and
@@ -84,7 +86,7 @@ fixed in the code — not a cell you can change.
 ## What the sample shows
 
 A fictitious product-development programme, Jan 2026 → Dec 2027: 26 rows over 5 stages,
-19 tracks and 7 units, 12 gates across the three gate tabs. It deliberately includes a
+19 chart rows and 7 units, 12 gates across the three gate tabs. It deliberately includes a
 follow-up row inheriting its stage (`TRK-01`), four `EUR` items, two zero-effort
 deliverables (hidden until the *0-Mh* toggle is on), and one parked `N/A` row. It contains
 no collision, so a clean import shows no red.
@@ -101,14 +103,14 @@ recomputed from `plan` with formulas, so you can confirm the numbers the planner
 
 ## The optional tabs
 
-**`tracks`** turns a track from "whatever string the plan rows share" into an object
-with its own identity, position and label. `Order` decides the top-to-bottom order of
-the chart rows, and the gaps of ten are what let the planner slip a new track between
-two existing ones — drop a bar on the seam between two rows — without renumbering
-anything, which is also what keeps the baseline pointing at the tracks it was captured
-against. A track listed here but used by nobody is not drawn; a track used by the plan
-but missing here is drawn after the declared ones. Delete the tab and the order falls
-back to the order deliverables appear in.
+**`tracks`** holds the top-to-bottom order of the chart rows, one entry per row,
+numbered in tens. The planner writes it: drop a bar on the seam between two rows and the
+row moves there, and the whole tab is rewritten to match. You never have to type in it.
+`Label`, if you do fill one in, is shown instead of the id. `Stage` overrides the stage
+the row's first deliverable declares. A row listed here but used by nobody is simply not
+drawn. Delete the tab and the order falls back to the order deliverables appear in the
+plan — a row the tab says nothing about keeps its place in that order, so a half-filled
+tab moves exactly the rows it names and nothing else.
 
 **`capacity`** declares how many people each unit actually has, as periods rather
 than a month grid — a ramp-up is one row, not twelve. Rows for the same unit **add
@@ -134,7 +136,7 @@ days, and how much effort was added or removed.
 
 The planner writes back to the `plan` tab:
 
-- drag a bar sideways to reschedule it, or **onto another track** to move it there —
+- drag a bar sideways to reschedule it, or **onto another row** to put it on that line —
   the target track's stage wins, since a track lives under exactly one stage;
 - double-click an empty spot on a track to create a deliverable there, on that day;
 - the editor changes title, track, stage, dates, **amount, currency and unit**;

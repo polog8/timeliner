@@ -39,34 +39,41 @@ STAGES = [
 UNITS = ["Program", "Systems", "Mechanical", "Electronics", "Software", "Quality", "Purchasing"]
 
 D = dt.date
-# Ref, Title, Track, Stage, Amount, Start, End, Comment, Owner, Status, Currency, Unit
+# Ref, Title, Line, Stage, Amount, Start, End, Comment, Owner, Status, Currency, Unit
+#
+# The Line column is deliberately almost empty, and hidden in the sheet. A row
+# that leaves it blank gets a chart line of its own, named after its Ref - so
+# filling the plan in means filling in a ref and a title, never a track name.
+# The only rows that carry a value are the ones deliberately sharing a line
+# with an earlier deliverable, and even those were written by the planner when
+# somebody dragged a bar onto another row.
 PLAN = [
-    ("D-001", "Market & customer requirements",      "TRK-01", STAGES[0],    320, D(2026,1,5),  D(2026,2,27),  "Voice-of-customer workshops",              "A. Martin", "Done",        "",    "Program",    320),
-    ("D-002", "System requirements specification",   "TRK-01", "",           480, D(2026,3,2),  D(2026,4,30),  "Stage left blank: inherited from D-001",   "A. Martin", "In progress", "",    "Systems",    290),
-    ("D-003", "Feasibility & concept trade-off",     "TRK-02", STAGES[0],    260, D(2026,1,12), D(2026,3,13),  "Three concepts compared",                  "L. Dubois", "Done",        "",    "Systems",    275),
-    ("D-004", "Regulatory & homologation study",     "TRK-03", STAGES[0],  18000, D(2026,2,2),  D(2026,3,31),  "External consultancy, fixed price",        "C. Nguyen", "Done",        "EUR", "Quality",      0),
-    ("D-005", "Mechanical architecture & CAD",       "TRK-04", STAGES[1],    960, D(2026,4,6),  D(2026,7,31),  "",                                         "P. Roy",    "In progress", "",    "Mechanical", 540),
-    ("D-006", "Detailed mechanical drawings",        "TRK-04", "",           640, D(2026,8,3),  D(2026,10,30), "Follows D-005 on the same track",          "P. Roy",    "Not started", "",    "Mechanical", 0),
-    ("D-007", "Electronics board design",            "TRK-05", STAGES[1],    720, D(2026,4,6),  D(2026,8,28),  "Two board revisions planned",              "S. Keller", "In progress", "",    "Electronics",430),
-    ("D-008", "Prototype PCB manufacturing",         "TRK-05", "",         45000, D(2026,9,1),  D(2026,10,16), "Supplier quote Q-2291",                    "S. Keller", "Not started", "EUR", "Purchasing", 0),
-    ("D-009", "Embedded firmware v1",                "TRK-06", STAGES[1],    880, D(2026,5,4),  D(2026,9,30),  "",                                         "M. Okafor", "In progress", "",    "Software",   610),
-    ("D-010", "Diagnostics & test software",         "TRK-07", STAGES[1],    400, D(2026,6,1),  D(2026,9,30),  "",                                         "M. Okafor", "Not started", "",    "Software", 0),
-    ("D-011", "Design review documentation pack",    "TRK-08", STAGES[1],      0, D(2026,7,1),  D(2026,7,31),  "Zero effort: hidden until the 0-Mh toggle","C. Nguyen", "Not started", "",    "Quality", 0),
-    ("D-012", "Tooling specification",               "TRK-09", STAGES[2],    300, D(2026,10,1), D(2026,12,18), "",                                         "P. Roy",    "Not started", "",    "Mechanical", 0),
-    ("D-013", "Injection tooling purchase",          "TRK-09", "",        128000, D(2027,1,4),  D(2027,4,30),  "Long-lead item",                           "J. Silva",  "Not started", "EUR", "Purchasing", 0),
-    ("D-014", "Assembly line concept",               "TRK-10", STAGES[2],    540, D(2026,11,2), D(2027,2,26),  "",                                         "J. Silva",  "Not started", "",    "Mechanical", 0),
-    ("D-015", "Supplier qualification",              "TRK-11", STAGES[2],    380, D(2026,11,2), D(2027,3,31),  "Six suppliers in scope",                   "J. Silva",  "Not started", "",    "Purchasing", 0),
-    ("D-016", "Firmware v2 - production intent",     "TRK-12", STAGES[2],    520, D(2026,11,2), D(2027,3,31),  "",                                         "M. Okafor", "Not started", "",    "Software", 0),
-    ("D-017", "Environmental & EMC test campaign",   "TRK-13", STAGES[3],    620, D(2027,3,1),  D(2027,6,30),  "",                                         "C. Nguyen", "Not started", "",    "Quality", 0),
-    ("D-018", "External EMC laboratory",             "TRK-14", STAGES[3],  34000, D(2027,4,1),  D(2027,5,31),  "Accredited lab, fixed price",              "C. Nguyen", "Not started", "EUR", "Quality", 0),
-    ("D-019", "Durability & life testing",           "TRK-13", "",           480, D(2027,7,1),  D(2027,9,30),  "Follows D-017 on the same track",          "C. Nguyen", "Not started", "",    "Quality", 0),
-    ("D-020", "Software validation & release",       "TRK-15", STAGES[3],    460, D(2027,4,1),  D(2027,7,30),  "",                                         "M. Okafor", "Not started", "",    "Software", 0),
-    ("D-021", "Safety case & certification file",    "TRK-16", STAGES[3],    340, D(2027,5,3),  D(2027,8,31),  "",                                         "L. Dubois", "Not started", "",    "Systems", 0),
-    ("D-022", "Pilot run & process capability",      "TRK-17", STAGES[4],    700, D(2027,9,1),  D(2027,11,30), "200 units built",                          "J. Silva",  "Not started", "",    "Mechanical", 0),
-    ("D-023", "Production ramp-up support",          "TRK-18", STAGES[4],    520, D(2027,10,1), D(2027,12,31), "",                                         "J. Silva",  "Not started", "",    "Program", 0),
-    ("D-024", "Project closure & lessons learned",   "TRK-17", "",           120, D(2027,12,1), D(2027,12,23), "Follows D-022 on the same track",          "A. Martin", "Not started", "",    "Program", 0),
-    ("D-025", "Spare parts catalogue",               "TRK-19", STAGES[4],      0, D(2027,11,1), D(2027,12,15), "Zero-effort deliverable",                  "J. Silva",  "Not started", "",    "Purchasing", 0),
-    ("D-026", "Post-launch marketing kit",           "TRK-20", STAGES[4],    150, "N/A",        "N/A",         "Dates not fixed: ignored until both are set","A. Martin","Not started", "",    "Program", 0),
+    ("D-001", "Market & customer requirements",      "", STAGES[0],    320, D(2026,1,5),  D(2026,2,27),  "Voice-of-customer workshops",              "A. Martin", "Done",        "",    "Program",    320),
+    ("D-002", "System requirements specification",   "D-001", "",           480, D(2026,3,2),  D(2026,4,30),  "Stage left blank: inherited from D-001",   "A. Martin", "In progress", "",    "Systems",    290),
+    ("D-003", "Feasibility & concept trade-off",     "", STAGES[0],    260, D(2026,1,12), D(2026,3,13),  "Three concepts compared",                  "L. Dubois", "Done",        "",    "Systems",    275),
+    ("D-004", "Regulatory & homologation study",     "", STAGES[0],  18000, D(2026,2,2),  D(2026,3,31),  "External consultancy, fixed price",        "C. Nguyen", "Done",        "EUR", "Quality",      0),
+    ("D-005", "Mechanical architecture & CAD",       "", STAGES[1],    960, D(2026,4,6),  D(2026,7,31),  "",                                         "P. Roy",    "In progress", "",    "Mechanical", 540),
+    ("D-006", "Detailed mechanical drawings",        "D-005", "",           640, D(2026,8,3),  D(2026,10,30), "Dragged onto D-005's line",          "P. Roy",    "Not started", "",    "Mechanical", 0),
+    ("D-007", "Electronics board design",            "", STAGES[1],    720, D(2026,4,6),  D(2026,8,28),  "Two board revisions planned",              "S. Keller", "In progress", "",    "Electronics",430),
+    ("D-008", "Prototype PCB manufacturing",         "D-007", "",         45000, D(2026,9,1),  D(2026,10,16), "Supplier quote Q-2291",                    "S. Keller", "Not started", "EUR", "Purchasing", 0),
+    ("D-009", "Embedded firmware v1",                "", STAGES[1],    880, D(2026,5,4),  D(2026,9,30),  "",                                         "M. Okafor", "In progress", "",    "Software",   610),
+    ("D-010", "Diagnostics & test software",         "", STAGES[1],    400, D(2026,6,1),  D(2026,9,30),  "",                                         "M. Okafor", "Not started", "",    "Software", 0),
+    ("D-011", "Design review documentation pack",    "", STAGES[1],      0, D(2026,7,1),  D(2026,7,31),  "Zero effort: hidden until the 0-Mh toggle","C. Nguyen", "Not started", "",    "Quality", 0),
+    ("D-012", "Tooling specification",               "", STAGES[2],    300, D(2026,10,1), D(2026,12,18), "",                                         "P. Roy",    "Not started", "",    "Mechanical", 0),
+    ("D-013", "Injection tooling purchase",          "D-012", "",        128000, D(2027,1,4),  D(2027,4,30),  "Long-lead item",                           "J. Silva",  "Not started", "EUR", "Purchasing", 0),
+    ("D-014", "Assembly line concept",               "", STAGES[2],    540, D(2026,11,2), D(2027,2,26),  "",                                         "J. Silva",  "Not started", "",    "Mechanical", 0),
+    ("D-015", "Supplier qualification",              "", STAGES[2],    380, D(2026,11,2), D(2027,3,31),  "Six suppliers in scope",                   "J. Silva",  "Not started", "",    "Purchasing", 0),
+    ("D-016", "Firmware v2 - production intent",     "", STAGES[2],    520, D(2026,11,2), D(2027,3,31),  "",                                         "M. Okafor", "Not started", "",    "Software", 0),
+    ("D-017", "Environmental & EMC test campaign",   "", STAGES[3],    620, D(2027,3,1),  D(2027,6,30),  "",                                         "C. Nguyen", "Not started", "",    "Quality", 0),
+    ("D-018", "External EMC laboratory",             "", STAGES[3],  34000, D(2027,4,1),  D(2027,5,31),  "Accredited lab, fixed price",              "C. Nguyen", "Not started", "EUR", "Quality", 0),
+    ("D-019", "Durability & life testing",           "D-017", "",           480, D(2027,7,1),  D(2027,9,30),  "Dragged onto D-017's line",          "C. Nguyen", "Not started", "",    "Quality", 0),
+    ("D-020", "Software validation & release",       "", STAGES[3],    460, D(2027,4,1),  D(2027,7,30),  "",                                         "M. Okafor", "Not started", "",    "Software", 0),
+    ("D-021", "Safety case & certification file",    "", STAGES[3],    340, D(2027,5,3),  D(2027,8,31),  "",                                         "L. Dubois", "Not started", "",    "Systems", 0),
+    ("D-022", "Pilot run & process capability",      "", STAGES[4],    700, D(2027,9,1),  D(2027,11,30), "200 units built",                          "J. Silva",  "Not started", "",    "Mechanical", 0),
+    ("D-023", "Production ramp-up support",          "", STAGES[4],    520, D(2027,10,1), D(2027,12,31), "",                                         "J. Silva",  "Not started", "",    "Program", 0),
+    ("D-024", "Project closure & lessons learned",   "D-022", "",           120, D(2027,12,1), D(2027,12,23), "Dragged onto D-022's line",          "A. Martin", "Not started", "",    "Program", 0),
+    ("D-025", "Spare parts catalogue",               "", STAGES[4],      0, D(2027,11,1), D(2027,12,15), "Zero-effort deliverable",                  "J. Silva",  "Not started", "",    "Purchasing", 0),
+    ("D-026", "Post-launch marketing kit",           "", STAGES[4],    150, "N/A",        "N/A",         "Dates not fixed: ignored until both are set","A. Martin","Not started", "",    "Program", 0),
 ]
 
 # Unit, from, to, FTE. Rows for one unit add up, so a reinforcement is one
@@ -164,7 +171,7 @@ tabs = [
     ("gates-system", "Yes, row 1", "A = gate name, B = date, from row 2. Drawn as a red dashed line."),
     ("gates-hc", "Yes, row 1", "Same shape. Drawn as a purple dashed line with an H/C badge."),
     ("mg-hc", "Yes, row 1", "Same shape. Drawn as an orange dotted line with an H/C badge."),
-    ("tracks", "Yes, row 1", "OPTIONAL. A = track id, B = label, C = order, D = stage. Decides the top-to-bottom order of the chart rows and lets a track be inserted between two others."),
+    ("tracks", "Written by the tool", "OPTIONAL. A = line id, B = label, C = order, D = stage. Holds the top-to-bottom order of the chart rows. Rewritten whenever you drag a row to a new position; you never have to type in it."),
     ("capacity", "Yes, row 1", "OPTIONAL. A = unit, B = from, C = to, D = FTE. How many people a unit has over a period; rows for one unit add up. Drives the over-capacity warnings and the Capacity view."),
     ("baseline", "Written by the tool", "OPTIONAL. Filled in when you press \u201cCapture baseline\u201d. Freezes the plan so the Drift view can show what moved since."),
 ]
@@ -192,7 +199,7 @@ r += 1
 cols = [
     ("A", "Ref", "Your own reference. Used as the track ID only when column C is empty; otherwise free text."),
     ("B", "Title", "Shown on the bar. Square brackets are stripped out."),
-    ("C", "Track", "THE KEY FIELD. One chart row per distinct value. Deliverables sharing a track stack on the same line, and two that overlap in time are flagged as a collision."),
+    ("C", "Line", "HIDDEN, AND FILLED IN FOR YOU. Leave it empty and the deliverable gets a chart row of its own, named after its Ref. The planner writes a value here only when you drag a bar onto another deliverable's row, which is how two share a line; two that then overlap in time are flagged as a collision."),
     ("D", "Stage", "Which band the track belongs to. Fill it on the track's first row only - the other rows inherit it. A track belongs to exactly one stage, so do not spread one track across several stages."),
     ("E", "Amount", "A number. Man-hours when column K is empty, a monetary amount when column K says EUR."),
     ("F", "Start", "A real date. Type N/A (or leave blank) to park a deliverable: the row is then skipped."),
@@ -223,7 +230,8 @@ notes = [
     "A row is only plotted when BOTH dates are readable. Everything else is skipped and reported in the status bar.",
     "Effort is spread evenly over the days of a deliverable, which is how the monthly FTE curve and the yearly summary are built.",
     "Conversion used by the tool: 1580 h/year = 1 FTE (131.7 h/month). This is a fixed convention in the code, not a cell you can change here.",
-    "Columns can be moved if you rename the header: the planner recognises, among others, Title/Titre, Track/ID, Stage/Phase, Amount/Montant, Start/Debut, End/Fin, Currency/Devise, Unit/Departement. Leave the layout as-is and you never have to think about it.",
+    "To fill this in you need a Ref, a Title, a Stage, an Amount and two dates. Everything else is optional, and column C is written by the planner, not by you.",
+    "Columns can be moved if you rename the header: the planner recognises, among others, Title/Titre, Line/Track/Lane, Stage/Phase, Amount/Montant, Start/Debut, End/Fin, Currency/Devise, Unit/Departement. Leave the layout as-is and you never have to think about it.",
     "Adding extra tabs is safe - only the named tabs are read.",
     "The planner can edit the plan tab back: drag a bar sideways to reschedule it, drag it onto another track to move it there, double-click an empty spot on a track to create a deliverable, and use the editor to change the title, track, stage, dates, amount, currency, unit and comment.",
     "Removing a deliverable from the chart only blanks its two date cells (they become N/A). The row, its title and its amount stay in the sheet, and setting dates again brings it straight back.",
@@ -250,7 +258,7 @@ checks = [
     # Both dates readable is exactly the planner's rule for drawing a row.
     ("Deliverables plotted",    f'=COUNTIFS(plan!$F$2:$F${LAST},">=1",plan!$G$2:$G${LAST},">=1")', "0"),
     ("Rows skipped (no dates)", None, "0"),
-    ("Distinct tracks plotted", None, "0"),
+    ("Distinct lines plotted", None, "0"),
     ("Total effort (Mh)",       f'=SUMIFS(plan!$E$2:$E${LAST},plan!$K$2:$K${LAST},"<>EUR",plan!$F$2:$F${LAST},">=1",plan!$G$2:$G${LAST},">=1")', "#,##0"),
     ("Equivalent FTE-years",    None, "0.00"),
     ("Total budget (EUR)",      f'=SUMIFS(plan!$E$2:$E${LAST},plan!$K$2:$K${LAST},"EUR",plan!$F$2:$F${LAST},">=1",plan!$G$2:$G${LAST},">=1")', "#,##0"),
@@ -261,12 +269,20 @@ checks = [
 # Distinct plotted tracks. PLOTTED is 1 for a row the planner draws and 0 otherwise;
 # adding (1 - PLOTTED) to the denominator keeps it >= 1, so a parked or empty row
 # contributes 0/1 instead of 0/0.
-PLOTTED = (f'(plan!$C$2:$C${LAST}<>"")*ISNUMBER(plan!$F$2:$F${LAST})*ISNUMBER(plan!$G$2:$G${LAST})')
-DISTINCT = (
-    f'=SUMPRODUCT({PLOTTED}/('
-    f'COUNTIFS(plan!$C$2:$C${LAST},plan!$C$2:$C${LAST}&"",'
-    f'plan!$F$2:$F${LAST},">=1",plan!$G$2:$G${LAST},">=1")+1-{PLOTTED}))'
+# A row's line is column C when it has one and column A otherwise, which is the
+# planner's own rule, so the count has to use the same fallback. COUNTIF cannot
+# count distinct values of something it has to compute first, so the comparison
+# is done as a matrix: MMULT counts, for each row, how many plotted rows share
+# its line, and summing 1/that over the plotted rows gives the distinct count.
+# Adding (1 - PLOTTED) to the denominator keeps it >= 1, so a parked or empty
+# row contributes 0/1 instead of 0/0.
+LINE = f'IF(plan!$C$2:$C${LAST}<>"",plan!$C$2:$C${LAST},plan!$A$2:$A${LAST})'
+PLOTTED = (f'(({LINE})<>"")*ISNUMBER(plan!$F$2:$F${LAST})*ISNUMBER(plan!$G$2:$G${LAST})')
+SHARED = (
+    f'MMULT((({LINE})=TRANSPOSE({LINE}))*TRANSPOSE({PLOTTED}),'
+    f'0*ROW(plan!$A$2:$A${LAST})+1)'
 )
+DISTINCT = f'=SUMPRODUCT({PLOTTED}/({SHARED}+1-{PLOTTED}))' 
 
 check_first = r
 for label, formula, fmt in checks:
@@ -275,7 +291,7 @@ for label, formula, fmt in checks:
     cell = readme[f"D{r}"]
     if label == "Rows skipped (no dates)":
         cell.value = f"=D{check_first}-D{check_first + 1}"
-    elif label == "Distinct tracks plotted":
+    elif label == "Distinct lines plotted":
         cell.value = DISTINCT
     elif label == "Equivalent FTE-years":
         cell.value = f"=D{check_first + 4}/1580"
@@ -296,7 +312,7 @@ readme.merge_cells(start_row=r, start_column=2, end_row=r, end_column=6)
 
 # ------------------------------------------------------------------ plan ---
 plan = wb.create_sheet("plan")
-headers = ["Ref", "Title", "Track", "Stage", "Amount", "Start", "End", "Comment", "Owner", "Status", "Currency", "Unit", "Consumed"]
+headers = ["Ref", "Title", "Line", "Stage", "Amount", "Start", "End", "Comment", "Owner", "Status", "Currency", "Unit", "Consumed"]
 widths  = [10, 40, 11, 34, 11, 12, 12, 42, 12, 13, 11, 14, 12]
 for i, (h, w) in enumerate(zip(headers, widths), start=1):
     plan.cell(row=1, column=i, value=h)
@@ -304,6 +320,8 @@ for i, (h, w) in enumerate(zip(headers, widths), start=1):
 style_header(plan, 1, len(headers))
 plan.row_dimensions[1].height = 24
 plan.freeze_panes = "C2"
+# The planner writes this column; nobody types in it, so it stays out of sight.
+plan.column_dimensions["C"].hidden = True
 
 for ri, row in enumerate(PLAN, start=2):
     for ci, value in enumerate(row, start=1):
@@ -442,9 +460,13 @@ tracks_ws.column_dimensions["F"].width = 70
 style_header(tracks_ws, 1, 4)
 tracks_ws.freeze_panes = "A2"
 
+# Same rule the backend uses: the Line column when it has a value, the Ref
+# otherwise. Undated rows are not drawn, so they get no line.
 _track_order = []
 for row in PLAN:
-    tid = row[2]
+    if row[5] == "N/A" or row[6] == "N/A":
+        continue
+    tid = row[2] or row[0]
     if tid and tid not in _track_order:
         _track_order.append(tid)
 for ri, tid in enumerate(_track_order, start=2):
@@ -462,13 +484,12 @@ for ri in range(2 + len(_track_order), 2 + len(_track_order) + 10):
         cell.fill = PatternFill("solid", fgColor=INPUT_BG)
         cell.font = Font(name=FONT, size=10)
 tracks_note = tracks_ws.cell(row=2, column=6,
-    value="OPTIONAL TAB. Turns a track from \u201cwhatever string the plan rows share\u201d into an object with "
-          "its own identity, position and label. ORDER decides the top-to-bottom order of the rows in the chart; "
-          "the gaps of ten let the planner insert a new track between two existing ones (drop a bar on the seam "
-          "between two rows) without renumbering anything. LABEL is optional. STAGE, when filled, overrides the "
-          "stage the first deliverable of that track declares. A track listed here but used by no deliverable is "
-          "simply not drawn; a track used by the plan but missing here is drawn after the declared ones. Delete "
-          "the tab and the chart falls back to the order the deliverables appear in.")
+    value="WRITTEN BY THE PLANNER. One row per chart line, in the order the chart draws them. Drop a bar on "
+          "the seam between two rows and the line moves there; this tab is rewritten to match, numbered in tens. "
+          "You never have to type in it. LABEL, if you fill one in, is shown instead of the id. STAGE, when "
+          "filled, overrides the stage the first deliverable of that line declares. A line listed here but used "
+          "by no deliverable is simply not drawn. Delete the tab and the chart falls back to the order the "
+          "deliverables appear in the plan.")
 tracks_note.font = Font(name=FONT, size=10, italic=True, color=MUTED)
 tracks_note.alignment = Alignment(vertical="top", wrap_text=True)
 tracks_ws.merge_cells(start_row=2, start_column=6, end_row=10, end_column=6)

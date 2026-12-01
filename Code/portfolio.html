@@ -11,7 +11,8 @@
   <style>
     :root {
       --row-height: 26px;
-      --row-height-compact: 14px;
+      --bar-height: 20px;
+      --bar-font: 10px;
       --header-height: 60px;
       --gate-sys-color: #dc2626;
       --gate-hc-rev-color: #7c3aed;
@@ -122,28 +123,77 @@
     body.compact .node-header .node-inner { padding: 1px 8px; gap: 6px; }
     body.compact .node-metrics { font-size: 9px; }
 
+    /* Row height, bar height and label size move together, so a denser view
+       shrinks the text instead of dropping it. Text that is simply not drawn
+       is the one thing a chart of other people's work cannot afford. */
+    body.density-compact { --row-height: 15px; --bar-height: 11px; --bar-font: 8.5px; }
+    body.density-normal  { --row-height: 26px; --bar-height: 20px; --bar-font: 10px; }
+    body.density-tall    { --row-height: 34px; --bar-height: 26px; --bar-font: 11.5px; }
+
     .grid-row { height: var(--row-height); border-bottom: 1px solid rgba(203,213,225,0.4); position: relative; }
-    body.compact .grid-row { height: var(--row-height-compact); border-bottom-color: rgba(203,213,225,0.25); }
+    body.density-compact .grid-row { border-bottom-color: rgba(203,213,225,0.25); }
 
     .task-bar {
-      position: absolute; top: 3px; height: 20px; border-radius: 4px;
+      position: absolute; top: calc((var(--row-height) - var(--bar-height)) / 2);
+      height: var(--bar-height); border-radius: 4px;
       display: flex; align-items: center; overflow: hidden;
       border: 1px solid rgba(15,23,42,0.25);
       box-shadow: 0 1px 2px rgba(15,23,42,0.12);
       cursor: default;
     }
-    body.compact .task-bar { top: 2px; height: 10px; border-radius: 2px; }
-    body.compact .task-bar .task-title, body.compact .task-outside-label { display: none; }
-    .task-title { padding: 0 5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10px; pointer-events: none; flex: 1; min-width: 0; }
-    .task-progress { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(255,255,255,0.42); border-right: 1px solid rgba(15,23,42,0.35); pointer-events: none; }
-    .task-progress.over { background: rgba(127,29,29,0.35); border-right-color: #7f1d1d; }
+    body.density-compact .task-bar { border-radius: 2px; }
+    .task-bar.is-eur { border-style: dashed; border-color: rgba(15,23,42,0.55); }
+    /* Positioned, so the label paints ABOVE the booked-effort fill: an absolute
+       sibling otherwise paints over in-flow text and hides it entirely. */
+    .task-title {
+      position: relative; z-index: 1;
+      padding: 0 4px; font-weight: 700; white-space: nowrap; overflow: hidden;
+      text-overflow: ellipsis; font-size: var(--bar-font); line-height: 1;
+      pointer-events: none; flex: 1; min-width: 0; letter-spacing: -0.1px;
+    }
+    /* Set per bar, in the direction the bar's own text needs (see progressFill). */
+    .task-progress { position: absolute; left: 0; top: 0; bottom: 0; border-right: 1px solid rgba(15,23,42,0.35); pointer-events: none; }
+    .task-progress.over { border-right-color: #7f1d1d; }
     .task-outside-label {
-      position: absolute; top: 3px; height: 20px; display: flex; align-items: center;
-      padding: 0 6px; font-size: 10px; font-weight: 600; white-space: nowrap;
-      color: #0f172a; background: rgba(255,255,255,0.9);
+      position: absolute; top: calc((var(--row-height) - var(--bar-height)) / 2);
+      height: var(--bar-height); display: flex; align-items: center;
+      padding: 0 5px; font-size: var(--bar-font); font-weight: 700; white-space: nowrap;
+      line-height: 1; color: #0f172a; background: rgba(255,255,255,0.93);
       border: 1px solid rgba(148,163,184,0.55); border-left-width: 3px;
       border-radius: 4px; pointer-events: none; z-index: 6;
     }
+    body.labels-off .task-title, body.labels-off .task-outside-label { display: none; }
+    body.labels-inside .task-outside-label { display: none; }
+
+    .line-label {
+      position: sticky; left: 10px; z-index: 7; display: inline-flex; align-items: center; gap: 5px;
+      font-size: 9px; font-weight: 700; color: #475569; background: rgba(255,255,255,0.88);
+      border: 1px solid #e2e8f0; border-radius: 4px; padding: 0 5px; height: var(--bar-height);
+      margin-top: calc((var(--row-height) - var(--bar-height)) / 2);
+      pointer-events: none; opacity: 0; transition: opacity .12s;
+    }
+    .grid-row:hover .line-label { opacity: 1; }
+    body:not(.show-line-labels) .line-label { display: none; }
+
+    /* ---------- unit filter ---------- */
+    #unit-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .unit-chip {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 700;
+      background: #fff; border: 1px solid #cbd5e1; border-radius: 999px;
+      padding: 1px 8px 1px 6px; cursor: pointer; user-select: none; color: #334155;
+    }
+    .unit-chip.off { opacity: 0.45; }
+    .unit-chip .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+
+    /* ---------- view menu ---------- */
+    #view-menu {
+      position: absolute; right: 0; top: calc(100% + 6px); width: 280px; z-index: 60;
+      background: #fff; border: 1px solid #cbd5e1; border-radius: 10px;
+      box-shadow: 0 12px 30px rgba(15,23,42,0.18); padding: 10px 12px;
+    }
+    #view-menu label.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: 11px; font-weight: 600; color: #334155; }
+    #view-menu select { border: 1px solid #cbd5e1; border-radius: 6px; padding: 3px 6px; font-size: 11px; font-weight: 600; background: #f8fafc; max-width: 160px; }
+    #view-menu .sep { border-top: 1px solid #e2e8f0; margin: 7px 0; }
 
     #tooltip {
       position: absolute; display: none; background: #0f172a; color: white;
@@ -183,16 +233,51 @@
         <span id="status-text">Loading…</span>
       </div>
 
-      <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-md border border-slate-200 cursor-pointer select-none hover:bg-slate-200 transition-colors"
-             title="Squeeze the vertical spacing so more plans fit on one screen">
-        <input type="checkbox" id="compact-toggle" onchange="toggleCompact(this.checked)" class="accent-indigo-600 cursor-pointer">
-        <span>Compact</span>
-      </label>
+      <div class="flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-100 px-2 py-1.5 rounded-md border border-slate-200"
+           title="A saved set of plans. Whichever one you load is the one you get back next time.">
+        <span class="text-[10px] uppercase tracking-wider text-slate-500">Set</span>
+        <select id="config-select" onchange="onConfigPicked(this.value)"
+                class="bg-white border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-semibold max-w-[150px]"></select>
+      </div>
 
-      <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-md border border-slate-200 cursor-pointer select-none hover:bg-slate-200 transition-colors">
-        <input type="checkbox" id="gates-toggle" onchange="toggleGates(this.checked)" checked class="accent-indigo-600 cursor-pointer">
-        <span>Gates</span>
-      </label>
+      <div class="relative">
+        <button onclick="toggleViewMenu()" id="view-btn"
+                class="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-3 py-1.5 rounded-md font-bold text-[11px] transition-colors"
+                aria-haspopup="true" aria-expanded="false">👁 View ▾</button>
+        <div id="view-menu" class="hidden">
+          <label class="row"><span>Group by</span>
+            <select id="grouping-select" onchange="setGrouping(this.value)"></select></label>
+          <label class="row"><span>Row height</span>
+            <select id="density-select" onchange="setDensity(this.value)">
+              <option value="compact">Compact</option>
+              <option value="normal">Normal</option>
+              <option value="tall">Tall</option>
+            </select></label>
+          <label class="row"><span>Labels</span>
+            <select id="labels-select" onchange="setLabelMode(this.value)">
+              <option value="auto">Inside, else beside</option>
+              <option value="inside">Inside only</option>
+              <option value="off">None</option>
+            </select></label>
+          <label class="row"><span>Colour by</span>
+            <select id="color-select" onchange="setColorBy(this.value)">
+              <option value="subject">Subject</option>
+              <option value="person">Person</option>
+              <option value="unit">Unit</option>
+              <option value="stage">Stage</option>
+              <option value="progress">Booked vs planned</option>
+            </select></label>
+          <div class="sep"></div>
+          <label class="row"><span>Gate lines</span>
+            <input type="checkbox" id="gates-toggle" onchange="toggleGates(this.checked)" checked class="accent-indigo-600 cursor-pointer"></label>
+          <label class="row"><span>Totals on each heading</span>
+            <input type="checkbox" id="metrics-toggle" onchange="toggleMetrics(this.checked)" checked class="accent-indigo-600 cursor-pointer"></label>
+          <label class="row"><span>Line name on hover</span>
+            <input type="checkbox" id="line-labels-toggle" onchange="toggleLineLabels(this.checked)" checked class="accent-indigo-600 cursor-pointer"></label>
+          <label class="row"><span>Only each person's own unit</span>
+            <input type="checkbox" id="own-unit-toggle" onchange="toggleOwnUnit(this.checked)" class="accent-indigo-600 cursor-pointer"></label>
+        </div>
+      </div>
 
       <div class="flex items-center gap-1">
         <button onclick="collapseAll(true)" class="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-2 py-1.5 rounded-md font-bold text-[11px] transition-colors">Collapse</button>
@@ -207,6 +292,16 @@
       <button onclick="zoomToFit()" class="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-2.5 py-1.5 rounded-md font-bold text-xs transition-colors">Fit</button>
       <button onclick="openPlansModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-md font-semibold text-xs transition-colors shadow-sm">⚙️ Plans</button>
       <button onclick="loadPortfolio()" class="bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 rounded-md font-semibold text-xs transition-colors shadow-sm">🔄 Refresh</button>
+    </div>
+  </div>
+
+  <div id="unit-filter-bar" class="bg-white border-b border-slate-200 px-4 py-1.5 flex items-center gap-3 z-20 shrink-0 hidden">
+    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 shrink-0">Units</span>
+    <div id="unit-bar" class="flex-1 min-w-0"></div>
+    <div class="flex items-center gap-1 shrink-0">
+      <button onclick="selectAllUnits(true)" class="text-[10px] font-bold text-indigo-700 hover:underline">All</button>
+      <span class="text-slate-300">|</span>
+      <button onclick="selectAllUnits(false)" class="text-[10px] font-bold text-slate-500 hover:underline">None</button>
     </div>
   </div>
 
@@ -226,10 +321,28 @@
         <button onclick="closePlansModal()" class="text-slate-400 hover:text-slate-600 font-bold px-2 py-1 rounded" aria-label="Close">✕</button>
       </div>
       <p class="text-[11px] text-slate-500 pt-3 shrink-0">
-        One row per plan. The <strong>subject</strong> and the <strong>person</strong> build the tree:
-        subject → person → stages. The sheet is the same kind of workbook the planner uses, and this
-        list is shared by everyone who opens the portfolio.
+        One row per plan. The <strong>subject</strong> and the <strong>person</strong> build the tree, and
+        the <strong>unit</strong> is the department that person belongs to — fill it in and the View menu
+        can narrow each plan down to that person's own deliverables. The sheet is the same kind of
+        workbook the planner uses, and this list is shared by everyone who opens the portfolio.
       </p>
+
+      <div class="mt-3 shrink-0 bg-slate-50 border border-slate-200 rounded-lg p-3 flex items-end gap-2 flex-wrap">
+        <div class="flex flex-col gap-1">
+          <label for="config-name-input" class="text-[10px] font-bold text-slate-600 uppercase tracking-wider">Save this list as</label>
+          <input type="text" id="config-name-input" placeholder="e.g. My team" class="w-48 px-2 py-1.5 border border-slate-300 rounded-md text-xs outline-none focus:border-indigo-600">
+        </div>
+        <button onclick="saveConfigFromModal()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg font-semibold text-xs transition-colors">Save set</button>
+        <div class="flex-1"></div>
+        <div class="flex flex-col gap-1">
+          <label for="config-manage-select" class="text-[10px] font-bold text-slate-600 uppercase tracking-wider">Saved sets</label>
+          <select id="config-manage-select" class="w-44 px-2 py-1.5 border border-slate-300 rounded-md text-xs bg-white"></select>
+        </div>
+        <button onclick="loadConfigFromModal()" class="px-2.5 py-1.5 border border-slate-300 hover:bg-white text-slate-700 rounded-lg font-semibold text-xs transition-colors">Load</button>
+        <button onclick="renameConfigFromModal()" class="px-2.5 py-1.5 border border-slate-300 hover:bg-white text-slate-700 rounded-lg font-semibold text-xs transition-colors">Rename</button>
+        <button onclick="deleteConfigFromModal()" class="px-2.5 py-1.5 border border-red-300 text-red-700 hover:bg-red-50 rounded-lg font-semibold text-xs transition-colors">Delete</button>
+      </div>
+
       <div id="plans-body" class="py-3 overflow-y-auto flex-1 text-xs"></div>
       <div class="flex justify-between items-center gap-2 pt-3 border-t border-slate-100 shrink-0">
         <button onclick="addPlanRow()" class="px-3 py-1.5 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg font-semibold text-xs transition-colors">＋ Add a plan</button>
@@ -293,6 +406,21 @@
       { bar: '#dc2626', soft: '#fef2f2' }, { bar: '#0d9488', soft: '#f0fdfa' }
     ];
 
+    /**
+     * The trees on offer. A plan contributes one person and one subject, so
+     * swapping the first two levels is what turns "what is happening on this
+     * subject" into "what is this person carrying".
+     */
+    var GROUPINGS = [
+      { id: 'subject-person-stage', label: 'Subject → Person → Stage', levels: ['subject', 'person', 'stage'] },
+      { id: 'person-subject-stage', label: 'Person → Subject → Stage', levels: ['person', 'subject', 'stage'] },
+      { id: 'subject-person', label: 'Subject → Person', levels: ['subject', 'person'] },
+      { id: 'person-subject', label: 'Person → Subject', levels: ['person', 'subject'] },
+      { id: 'person-stage', label: 'Person → Stage', levels: ['person', 'stage'] },
+      { id: 'unit-person-stage', label: 'Unit → Person → Stage', levels: ['unit', 'person', 'stage'] },
+      { id: 'subject-stage', label: 'Subject → Stage', levels: ['subject', 'stage'] }
+    ];
+
     var state = {
       dayWidth: 0.5,
       minDate: null,
@@ -300,11 +428,25 @@
       totalDays: 0,
       plans: [],
       registry: [],
+      configs: [],
+      activeConfig: '',
       searchTerm: '',
-      compact: false,
+      grouping: 'subject-person-stage',
+      density: 'normal',
+      labelMode: 'auto',
+      colorBy: 'subject',
       showGates: true,
+      showMetrics: true,
+      showLineLabels: true,
+      units: [],
+      unitsSeen: {},
+      unitsInitialised: false,
+      selectedUnits: new Set(),
+      ownUnitOnly: false,
       collapsed: new Set()
     };
+
+    var UNIT_SEPARATOR = '|~|';
 
     /* ---------------- small helpers (same semantics as the planner) ------- */
 
@@ -390,12 +532,39 @@
      * Loading
      * ================================================================ */
 
+    /**
+     * Reads the saved sets first, then the plans of whichever set was last
+     * loaded in this browser - the live registry when that is none. The set
+     * lives on the server so it follows the person between machines; which one
+     * they were looking at is a browser thing, so that part is local.
+     */
     function loadPortfolio() {
       updateStatus('Loading…', 'syncing');
       if (!hasBackend()) {
         loadDemo();
         return;
       }
+      google.script.run
+        .withSuccessHandler(function (boot) {
+          state.configs = (boot && boot.configs) || [];
+          if (state.activeConfig && !configNamed(state.activeConfig)) {
+            // The set was deleted, here or by somebody else.
+            state.activeConfig = '';
+            storageSet('config', '');
+          }
+          renderConfigPickers();
+          var chosen = state.activeConfig ? configNamed(state.activeConfig) : null;
+          fetchPortfolio(chosen ? chosen.plans : null);
+        })
+        .withFailureHandler(function (err) {
+          console.error('getPortfolioBootstrap failed:', err);
+          renderConfigPickers();
+          fetchPortfolio(null);
+        })
+        .getPortfolioBootstrap();
+    }
+
+    function fetchPortfolio(plansOverride) {
       google.script.run
         .withSuccessHandler(function (data) { onPortfolioLoaded(data); })
         .withFailureHandler(function (err) {
@@ -404,21 +573,34 @@
           showToast('Could not read the plans: ' + (err && err.message ? err.message : err), 'error');
           renderEmpty('Could not read the plans', 'The portfolio could not reach the spreadsheets. Check the registry under ⚙️ Plans.');
         })
-        .getPortfolioData(null);
+        .getPortfolioData(plansOverride);
     }
 
     function onPortfolioLoaded(data) {
       var plans = (data && data.plans) || [];
       state.registry = plans.map(function (p) {
-        return { id: p.id, url: p.url, person: p.person, subject: p.subject };
+        return { id: p.id, url: p.url, person: p.person, subject: p.subject, unit: p.unit || '' };
       });
 
       state.plans = plans.map(function (p, idx) {
+        var labels = {};
+        var orderIndex = {};
+        (p.tracks || []).forEach(function (t, at) {
+          if (!t || !t.trackId) return;
+          if (t.label) labels[t.trackId] = t.label;
+          orderIndex[t.trackId] = typeof t.order === 'number' ? t.order : at * 10;
+        });
+        (p.yRows || []).forEach(function (id, at) {
+          if (orderIndex[id] === undefined) orderIndex[id] = (at + 1) * 10;
+        });
         return {
           id: p.id || ('plan_' + idx),
           person: p.person || 'Unassigned',
           subject: p.subject || 'Unsorted',
+          unit: p.unit || '',
           sheetName: p.sheetName || '',
+          trackLabels: labels,
+          trackOrderIndex: orderIndex,
           ok: !!p.ok,
           error: p.error || '',
           stages: (p.stages || []).slice(),
@@ -456,9 +638,11 @@
       }
 
       $('subtitle').innerText = state.plans.length
-        ? state.plans.length + ' plan(s) · ' + countDeliverables() + ' deliverables'
+        ? state.plans.length + ' plan(s) · ' + countDeliverables() + ' deliverables' +
+          (state.activeConfig ? ' · set “' + state.activeConfig + '”' : '')
         : 'No plan registered yet';
 
+      refreshUnits();
       computeBounds();
       render();
     }
@@ -499,67 +683,122 @@
               task.comment + ' ' + plan.person + ' ' + plan.subject).toLowerCase().indexOf(term) !== -1;
     }
 
+    function groupingLevels() {
+      var found = GROUPINGS.filter(function (g) { return g.id === state.grouping; })[0];
+      return (found || GROUPINGS[0]).levels;
+    }
+
+    function levelTitle(level) {
+      return { subject: 'Subject', person: 'Person', stage: 'Stage', unit: 'Unit' }[level] || level;
+    }
+
+    /** The value a deliverable has at one level of the tree. */
+    function levelValue(level, task, plan) {
+      if (level === 'subject') return plan.subject || 'Unsorted';
+      if (level === 'person') return plan.person || 'Unassigned';
+      if (level === 'unit') return task.unit || 'Unassigned';
+      return (task.stage || '').trim() || 'Others';
+    }
+
     /**
-     * Groups every deliverable of every plan into subject → person → stage →
-     * track. A plan contributes exactly one person under one subject, so two
-     * plans on the same subject sit side by side under it.
+     * Every deliverable that survives the search, the unit filter and - when
+     * it is on - the rule that a plan should show only the deliverables of the
+     * unit its person belongs to. The unit filter works per unit and is never
+     * netted: hiding one unit removes its work, it does not rebalance anything.
+     */
+    function visibleEntries() {
+      var term = state.searchTerm;
+      var out = [];
+      state.plans.forEach(function (plan) {
+        plan.tasks.forEach(function (task) {
+          if (term && !matchesSearch(task, plan, term)) return;
+          if (state.units.length && !state.selectedUnits.has(task.unit)) return;
+          if (state.ownUnitOnly && plan.unit && task.unit !== plan.unit) return;
+          out.push({ task: task, plan: plan });
+        });
+      });
+      return out;
+    }
+
+    /**
+     * Builds the tree the current grouping asks for. Levels come from
+     * GROUPINGS, and the deepest level always splits into lines (tracks), so
+     * a row of the chart means the same thing whatever the grouping.
      */
     function buildTree() {
-      var term = state.searchTerm;
-      var subjects = {};
-      var order = [];
+      var levels = groupingLevels();
+      var roots = [];
+      var index = {};
 
-      state.plans.forEach(function (plan) {
-        var tasks = plan.tasks.filter(function (t) { return !term || matchesSearch(t, plan, term); });
-        if (!tasks.length && term) return;
+      visibleEntries().forEach(function (entry) {
+        var path = [];
+        var siblings = roots;
+        var bucket = index;
+        var node = null;
 
-        if (!subjects[plan.subject]) {
-          subjects[plan.subject] = { name: plan.subject, people: {}, peopleOrder: [], tasks: [] };
-          order.push(plan.subject);
-        }
-        var subject = subjects[plan.subject];
-
-        if (!subject.people[plan.person]) {
-          subject.people[plan.person] = { name: plan.person, plans: [], stages: {}, stageOrder: [], tasks: [] };
-          subject.peopleOrder.push(plan.person);
-        }
-        var person = subject.people[plan.person];
-        person.plans.push(plan);
-
-        tasks.forEach(function (task) {
-          var stageName = (task.stage || '').trim() || 'Others';
-          if (!person.stages[stageName]) {
-            person.stages[stageName] = { name: stageName, tracks: {}, trackOrder: [], tasks: [] };
-            person.stageOrder.push(stageName);
+        levels.forEach(function (level, depth) {
+          var name = levelValue(level, entry.task, entry.plan);
+          path.push(name);
+          var key = path.join('\u0001');
+          if (!bucket[key]) {
+            node = {
+              level: level, name: name, key: key, depth: depth,
+              tasks: [], children: [], childIndex: {},
+              tracks: {}, trackOrder: [], plans: []
+            };
+            bucket[key] = node;
+            siblings.push(node);
           }
-          var stage = person.stages[stageName];
-          if (!stage.tracks[task.trackId]) {
-            stage.tracks[task.trackId] = [];
-            stage.trackOrder.push(task.trackId);
-          }
-          stage.tracks[task.trackId].push(task);
-          stage.tasks.push(task);
-          person.tasks.push(task);
-          subject.tasks.push(task);
+          node = bucket[key];
+          node.tasks.push(entry.task);
+          if (node.plans.indexOf(entry.plan) === -1) node.plans.push(entry.plan);
+          siblings = node.children;
+          bucket = node.childIndex;
         });
 
-        // Keep each plan's declared stage order where it has one.
-        person.stageOrder.sort(function (a, b) {
-          var ia = plan.stages.indexOf(a);
-          var ib = plan.stages.indexOf(b);
-          return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
-        });
+        // The leaf of the path holds the lines.
+        var id = entry.task.trackId;
+        if (!node.tracks[id]) {
+          node.tracks[id] = [];
+          node.trackOrder.push(id);
+        }
+        node.tracks[id].push(entry.task);
       });
 
-      return order.sort().map(function (name) {
-        var subject = subjects[name];
-        subject.peopleList = subject.peopleOrder.sort().map(function (p) {
-          var person = subject.people[p];
-          person.stageList = person.stageOrder.map(function (sName) { return person.stages[sName]; });
-          return person;
-        });
-        return subject;
+      sortTree(roots);
+      return roots;
+    }
+
+    function sortTree(nodes) {
+      nodes.sort(function (a, b) {
+        // Stages keep the order the plans declare them in; everything else is
+        // alphabetical, because a person or a subject has no natural order.
+        if (a.level === 'stage') return stageRank(a) - stageRank(b) || a.name.localeCompare(b.name);
+        return a.name.localeCompare(b.name);
       });
+      nodes.forEach(function (n) {
+        n.trackOrder.sort(function (x, y) { return trackRank(n, x) - trackRank(n, y); });
+        sortTree(n.children);
+      });
+    }
+
+    function stageRank(node) {
+      var best = 999;
+      node.plans.forEach(function (p) {
+        var at = p.stages.indexOf(node.name);
+        if (at !== -1) best = Math.min(best, at);
+      });
+      return best;
+    }
+
+    /** A line's position: what its plan's tracks tab says, else where it was read. */
+    function trackRank(node, trackId) {
+      var best = null;
+      node.plans.forEach(function (p) {
+        var declared = p.trackOrderIndex[trackId];
+        if (declared !== undefined && (best === null || declared < best)) best = declared;
+      });
+      return best === null ? 1e9 : best;
     }
 
     function totalsOf(tasks) {
@@ -581,8 +820,147 @@
 
     function subjectTint(name) {
       var hash = 0;
-      for (var i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+      var str = String(name === undefined || name === null ? '' : name);
+      for (var i = 0; i < str.length; i++) hash = str.charCodeAt(i) + ((hash << 5) - hash);
       return SUBJECT_TINTS[Math.abs(hash) % SUBJECT_TINTS.length];
+    }
+
+    /* ---------------- colour, and text that can be read on it ------------- */
+
+    function hexToRgb(hex) {
+      var h = String(hex).replace('#', '');
+      if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+      var n = parseInt(h, 16);
+      return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+    }
+
+    function relativeLuminance(rgb) {
+      var f = function (c) {
+        c /= 255;
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      };
+      return 0.2126 * f(rgb.r) + 0.7152 * f(rgb.g) + 0.0722 * f(rgb.b);
+    }
+
+    function contrastRatio(l1, l2) {
+      var hi = Math.max(l1, l2);
+      var lo = Math.min(l1, l2);
+      return (hi + 0.05) / (lo + 0.05);
+    }
+
+    var INK = { r: 15, g: 23, b: 42 };
+    var PAPER = { r: 255, g: 255, b: 255 };
+    var AA_CONTRAST = 4.5;
+
+    /**
+     * Dark or white text, whichever is actually easier to read on this colour,
+     * and how much contrast that buys. Picking one by eye is how a chart ends
+     * up with white labels on a yellow bar - measured, it is never in doubt.
+     */
+    function bestTextOn(rgb) {
+      var lum = relativeLuminance(rgb);
+      var dark = contrastRatio(lum, relativeLuminance(INK));
+      var light = contrastRatio(lum, relativeLuminance(PAPER));
+      return light > dark
+        ? { color: '#ffffff', ratio: light }
+        : { color: '#0f172a', ratio: dark };
+    }
+
+    /**
+     * A colour no text can sit on readably is not a colour this chart may use.
+     * Mid-tones are the trouble - neither ink nor paper clears AA on them - so
+     * the bar is pushed toward whichever end is nearer until one does. The hue
+     * survives; only the lightness moves, and only when it has to.
+     */
+    function readableBackground(hex) {
+      var rgb = hexToRgb(hex);
+      var up = relativeLuminance(rgb) > 0.18;
+      for (var i = 0; i < 16 && bestTextOn(rgb).ratio < AA_CONTRAST; i++) {
+        rgb = {
+          r: clamp(Math.round(up ? rgb.r * 1.12 + 6 : rgb.r * 0.88), 0, 255),
+          g: clamp(Math.round(up ? rgb.g * 1.12 + 6 : rgb.g * 0.88), 0, 255),
+          b: clamp(Math.round(up ? rgb.b * 1.12 + 6 : rgb.b * 0.88), 0, 255)
+        };
+      }
+      return 'rgb(' + rgb.r + ',' + rgb.g + ',' + rgb.b + ')';
+    }
+
+    function blendColor(a, b, t) {
+      return {
+        r: Math.round(a.r + (b.r - a.r) * t),
+        g: Math.round(a.g + (b.g - a.g) * t),
+        b: Math.round(a.b + (b.b - a.b) * t)
+      };
+    }
+
+    /**
+     * The colour of the booked-effort fill, given the bar it sits in and the
+     * text on top of it. It always moves away from the text colour, so the
+     * label reads at least as well over the fill as over the bar - which the
+     * flat white veil it replaces could not promise, and did not deliver.
+     */
+    /** Accepts "rgb(r, g, b)" and "#rrggbb" alike, since the DOM returns the first. */
+    function parseColor(value) {
+      var m = String(value).match(/(\d+)[,\s]+(\d+)[,\s]+(\d+)/);
+      return m ? { r: +m[1], g: +m[2], b: +m[3] } : hexToRgb(value);
+    }
+
+    function progressFill(barColor, textColor, over) {
+      var base = parseColor(barColor);
+      // The text colour comes back from the DOM as "rgb(...)", never as the
+      // hex it was written with, so it is judged by its luminance. Comparing
+      // the string was how a white label ended up on a lightened fill.
+      var onInk = relativeLuminance(parseColor(textColor)) < 0.5;
+      var target = over
+        ? (onInk ? { r: 254, g: 202, b: 202 } : { r: 127, g: 29, b: 29 })
+        : (onInk ? PAPER : INK);
+      var mixed = blendColor(base, target, over ? 0.55 : 0.4);
+      return 'rgb(' + mixed.r + ',' + mixed.g + ',' + mixed.b + ')';
+    }
+
+    function readableOn(color) { return bestTextOn(parseColor(color)).color; }
+
+    /**
+     * How booked a deliverable is, as four steps rather than a gradient: the
+     * steps are each chosen to carry readable text, which a smooth ramp cannot
+     * promise in its middle.
+     */
+    var PROGRESS_STEPS = [
+      { upTo: 0.001, bar: '#94a3b8' },   // nothing booked yet
+      { upTo: 0.75, bar: '#2563eb' },    // under way
+      { upTo: 1.0001, bar: '#047857' },  // on budget
+      { upTo: Infinity, bar: '#b91c1c' } // over
+    ];
+
+    function progressTint(task) {
+      var ratio = task.amount > 0 ? (task.consumed || 0) / task.amount : 0;
+      for (var i = 0; i < PROGRESS_STEPS.length; i++) {
+        if (ratio <= PROGRESS_STEPS[i].upTo) return { bar: PROGRESS_STEPS[i].bar, soft: '#f1f5f9' };
+      }
+      return { bar: '#b91c1c', soft: '#fef2f2' };
+    }
+
+    /** The colour of one bar under the chosen colour-by. */
+    function barTint(task, plan) {
+      if (state.colorBy === 'unit') return subjectTint(task.unit);
+      if (state.colorBy === 'stage') return subjectTint((task.stage || '').trim() || 'Others');
+      if (state.colorBy === 'person') return subjectTint(plan.person);
+      if (state.colorBy === 'progress') return progressTint(task);
+      return subjectTint(plan.subject);
+    }
+
+    /* ---------------- text measurement, for label placement --------------- */
+
+    var measureCanvas = null;
+    function measureText(text, px) {
+      if (!measureCanvas) measureCanvas = document.createElement('canvas');
+      var ctx = measureCanvas.getContext('2d');
+      ctx.font = '700 ' + px + 'px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      return ctx.measureText(text).width;
+    }
+
+    function barFontPx() {
+      return { compact: 8.5, normal: 10, tall: 11.5 }[state.density] || 10;
     }
 
     function nodeKey() { return Array.prototype.slice.call(arguments).join('\u0001'); }
@@ -595,14 +973,21 @@
       renderRows();
     }
 
+    /**
+     * Collapses the level just above the lines, whatever the grouping: the
+     * shape people want is "every heading, no bars", and that is one level up
+     * from the leaves rather than a fixed depth.
+     */
     function collapseAll(collapse) {
       state.collapsed.clear();
       if (collapse) {
-        buildTree().forEach(function (subject) {
-          subject.peopleList.forEach(function (person) {
-            state.collapsed.add(nodeKey(subject.name, person.name));
+        var leafDepth = groupingLevels().length - 1;
+        (function walk(nodes) {
+          nodes.forEach(function (n) {
+            if (n.depth === leafDepth) state.collapsed.add(n.key);
+            walk(n.children);
           });
-        });
+        })(buildTree());
       }
       storageSet('collapsed', JSON.stringify(Array.from(state.collapsed)));
       renderRows();
@@ -753,100 +1138,208 @@
       inner.style.width = (state.totalDays * state.dayWidth) + 'px';
       layer.innerHTML = '';
 
+      var broken = state.plans.filter(function (p) { return !p.ok; });
       var tree = buildTree();
-      if (!tree.length) {
+
+      if (!tree.length && !broken.length) {
         renderEmpty(state.registry.length ? 'Nothing matches' : 'No plan registered yet',
           state.registry.length
-            ? 'No deliverable matches the current search across the registered plans.'
+            ? 'No deliverable matches the current search, unit filter or view.'
             : 'Use ⚙️ Plans to add one: paste the sheet URL and say who owns it and what it is about.');
         return;
       }
       renderEmpty(null);
 
-      tree.forEach(function (subject) {
-        var tint = subjectTint(subject.name);
-        var subjectKey = nodeKey(subject.name);
-        layer.appendChild(nodeHeader('subject', subject.name, metricsLabel(subject.tasks), subjectKey, tint));
-        if (isCollapsed(subjectKey)) return;
+      // A plan nobody can open is said so once, at the top, rather than
+      // disappearing into whichever branch it would have belonged to.
+      if (broken.length) layer.appendChild(brokenBlock(broken));
 
-        subject.peopleList.forEach(function (person) {
-          var personKey = nodeKey(subject.name, person.name);
-          var broken = person.plans.filter(function (p) { return !p.ok; });
-          var label = person.name + (broken.length ? '  ⚠' : '');
-          var metrics = broken.length
-            ? 'unreadable: ' + broken.map(function (p) { return p.error; }).join('; ')
-            : metricsLabel(person.tasks);
-          layer.appendChild(nodeHeader('person', label, metrics, personKey, tint));
-          if (isCollapsed(personKey)) return;
-
-          person.stageList.forEach(function (stage) {
-            var stageKey = nodeKey(subject.name, person.name, stage.name);
-            layer.appendChild(nodeHeader('stage', stage.name, metricsLabel(stage.tasks), stageKey, tint));
-            if (isCollapsed(stageKey)) return;
-
-            stage.trackOrder.forEach(function (trackId) {
-              layer.appendChild(trackRow(trackId, stage.tracks[trackId], tint, subject, person));
+      (function walk(nodes) {
+        nodes.forEach(function (node) {
+          layer.appendChild(nodeHeader(node));
+          if (isCollapsed(node.key)) return;
+          if (node.children.length) {
+            walk(node.children);
+          } else {
+            node.trackOrder.forEach(function (trackId) {
+              layer.appendChild(trackRow(trackId, node.tracks[trackId], node));
             });
-          });
+          }
         });
-      });
+      })(tree);
     }
 
-    function nodeHeader(level, title, metrics, key, tint) {
+    function brokenBlock(broken) {
+      var wrap = document.createElement('div');
+      var head = document.createElement('div');
+      head.className = 'node-header level-subject';
+      head.style.background = '#fef2f2';
+      head.innerHTML = '<div class="node-inner" style="background:#fee2e2;color:#991b1b;border-color:#fecaca">' +
+        '<span class="caret" style="visibility:hidden">▼</span>' +
+        '<span class="node-title">⚠ ' + broken.length + ' plan(s) could not be read</span></div>';
+      wrap.appendChild(head);
+      broken.forEach(function (p) {
+        var row = document.createElement('div');
+        row.className = 'grid-row';
+        var msg = document.createElement('div');
+        msg.className = 'line-label';
+        msg.style.cssText += 'opacity:1;color:#991b1b;border-color:#fecaca;background:#fff;max-width:calc(100vw - 60px);overflow:hidden;text-overflow:ellipsis;';
+        msg.innerText = (p.person || '?') + ' · ' + (p.subject || '?') + ' — ' + p.error;
+        row.appendChild(msg);
+        wrap.appendChild(row);
+      });
+      return wrap;
+    }
+
+    /**
+     * One heading. The level decides how it looks; the three levels of styling
+     * cycle, so a four-level tree still reads as a tree.
+     */
+    function nodeHeader(node) {
+      var styles = ['subject', 'person', 'stage'];
+      var style = styles[Math.min(node.depth, styles.length - 1)];
+      var tint = subjectTint(node.name);
+
       var row = document.createElement('div');
-      row.className = 'node-header level-' + level + (isCollapsed(key) ? ' collapsed' : '');
-      if (level === 'subject') row.style.background = tint.soft;
+      row.className = 'node-header level-' + style + (isCollapsed(node.key) ? ' collapsed' : '');
+      row.dataset.level = node.level;
+      row.dataset.nodeName = node.name;
+      if (style === 'subject') row.style.background = tint.soft;
 
       var inner = document.createElement('div');
       inner.className = 'node-inner';
-      if (level === 'subject') { inner.style.background = tint.soft; inner.style.color = tint.bar; }
+      if (style === 'subject') { inner.style.background = tint.soft; inner.style.color = tint.bar; }
+
+      var metrics = state.showMetrics ? metricsLabel(node.tasks) : '';
       inner.innerHTML = '<span class="caret">▼</span>' +
-        '<span class="node-title">' + escapeHtml(title) + '</span>' +
-        '<span class="node-metrics">' + escapeHtml(metrics) + '</span>';
+        '<span class="node-title">' + escapeHtml(node.name) + '</span>' +
+        (metrics ? '<span class="node-metrics">' + escapeHtml(metrics) + '</span>' : '');
+      inner.title = levelTitle(node.level) + ': ' + node.name;
       row.appendChild(inner);
-      row.onclick = function () { toggleNode(key); };
+      row.onclick = function () { toggleNode(node.key); };
       return row;
     }
 
-    function trackRow(trackId, tasks, tint, subject, person) {
+    function trackRow(trackId, tasks, node) {
       var row = document.createElement('div');
       row.className = 'grid-row';
       row.dataset.trackId = trackId;
 
-      tasks.slice().sort(function (a, b) { return a.start - b.start; }).forEach(function (task) {
-        var duration = spanDays(task.start, task.end);
-        var widthPx = duration * state.dayWidth;
+      var ordered = tasks.slice().sort(function (a, b) { return a.start - b.start; });
+      var font = barFontPx();
+
+      var placed = ordered.map(function (task) {
+        return { task: task, left: dateToX(task.start), width: Math.max(2, spanDays(task.start, task.end) * state.dayWidth) };
+      });
+
+      placed.forEach(function (slot, idx) {
+        var task = slot.task;
+        var plan = planOf(task, node);
+        var tint = barTint(task, plan);
         var isEuro = task.currency === 'EUR';
 
         var bar = document.createElement('div');
-        bar.className = 'task-bar';
-        bar.style.left = dateToX(task.start) + 'px';
-        bar.style.width = Math.max(2, widthPx) + 'px';
-        bar.style.backgroundColor = isEuro ? '#059669' : tint.bar;
-        bar.style.color = '#ffffff';
+        bar.className = 'task-bar' + (isEuro ? ' is-eur' : '');
+        bar.style.left = slot.left + 'px';
+        bar.style.width = slot.width + 'px';
+        var fill = readableBackground(tint.bar);
+        bar.style.backgroundColor = fill;
+        bar.style.color = readableOn(fill);
 
         if (!isEuro && task.amount > 0 && task.consumed > 0) {
           var pct = Math.min(1, task.consumed / task.amount);
+          var over = task.consumed > task.amount;
           var p = document.createElement('div');
-          p.className = 'task-progress' + (task.consumed > task.amount ? ' over' : '');
+          p.className = 'task-progress' + (over ? ' over' : '');
           p.style.width = (pct * 100).toFixed(1) + '%';
+          p.style.background = progressFill(fill, bar.style.color, over);
           bar.appendChild(p);
         }
 
-        if (widthPx > 42 && !state.compact) {
-          var label = document.createElement('span');
-          label.className = 'task-title';
-          label.innerText = (isEuro ? '[EUR] ' : '') + task.title;
-          bar.appendChild(label);
+        var text = (isEuro ? '[EUR] ' : '') + task.title;
+        if (state.labelMode !== 'off') {
+          var needed = measureText(text, font) + 10;
+          if (needed <= slot.width) {
+            var label = document.createElement('span');
+            label.className = 'task-title';
+            label.innerText = text;
+            bar.appendChild(label);
+          } else if (state.labelMode === 'auto') {
+            var outside = buildOutsideLabel(text, slot, placed, idx, needed, tint);
+            if (outside) row.appendChild(outside);
+          } else {
+            // Inside-only and it does not fit: show what fits rather than nothing.
+            var clipped = document.createElement('span');
+            clipped.className = 'task-title';
+            clipped.innerText = text;
+            bar.appendChild(clipped);
+          }
         }
 
-        attachTooltip(bar, task, subject, person, trackId);
+        bar.title = text;
+        attachTooltip(bar, task, plan, trackId);
         row.appendChild(bar);
       });
+
+      if (state.showLineLabels) {
+        var name = document.createElement('div');
+        name.className = 'line-label';
+        name.innerHTML = '<span class="dot" style="background:' +
+          subjectTint(ordered[0].unit).bar + '"></span>' + escapeHtml(lineName(trackId, node));
+        name.title = 'Line ' + trackId + ' — ' + ordered.length + ' deliverable(s) · ' + ordered[0].unit;
+        row.appendChild(name);
+      }
       return row;
     }
 
-    function attachTooltip(bar, task, subject, person, trackId) {
+    /** A line's name: the label its plan's tracks tab gives it, else its id. */
+    function lineName(trackId, node) {
+      for (var i = 0; i < node.plans.length; i++) {
+        var label = node.plans[i].trackLabels[trackId];
+        if (label) return label;
+      }
+      return trackId;
+    }
+
+    /** Which plan a deliverable came from, among the ones feeding this node. */
+    function planOf(task, node) {
+      for (var i = 0; i < node.plans.length; i++) {
+        if (node.plans[i].tasks.indexOf(task) !== -1) return node.plans[i];
+      }
+      return node.plans[0] || { subject: '', person: '', unit: '' };
+    }
+
+    /**
+     * A label beside the bar, on whichever side has the room. Neighbours are
+     * known, so the label never covers the bar next door; if neither side has
+     * space the text stays in the tooltip rather than landing on top of
+     * somebody else's work.
+     */
+    function buildOutsideLabel(text, slot, placed, idx, needed, tint) {
+      var canvasWidth = state.totalDays * state.dayWidth;
+      var leftEdge = idx > 0 ? placed[idx - 1].left + placed[idx - 1].width : 0;
+      var rightEdge = idx < placed.length - 1 ? placed[idx + 1].left : canvasWidth;
+      var roomLeft = slot.left - leftEdge;
+      var roomRight = rightEdge - (slot.left + slot.width);
+      if (Math.max(roomLeft, roomRight) < 24) return null;
+
+      var el = document.createElement('div');
+      el.className = 'task-outside-label';
+      el.innerText = text;
+      el.style.borderLeftColor = tint.bar;
+      el.style.maxWidth = Math.max(roomLeft, roomRight) - 4 + 'px';
+      if (roomRight >= roomLeft) {
+        el.style.left = (slot.left + slot.width + 3) + 'px';
+      } else {
+        el.style.left = Math.max(0, slot.left - Math.min(needed, roomLeft) - 3) + 'px';
+        el.style.borderLeftWidth = '1px';
+        el.style.borderRightWidth = '3px';
+        el.style.borderRightColor = tint.bar;
+      }
+      return el;
+    }
+
+    function attachTooltip(bar, task, plan, trackId) {
       bar.addEventListener('mouseenter', function () {
         var tip = $('tooltip');
         var duration = spanDays(task.start, task.end);
@@ -860,8 +1353,8 @@
                 (task.amount > 0 ? ' (' + Math.round((task.consumed / task.amount) * 100) + '%)' : '') + '<br/>'
               : '');
         tip.innerHTML = '<strong>' + escapeHtml(task.title) + '</strong><br/>' +
-          escapeHtml(subject.name) + ' · ' + escapeHtml(person.name) + '<br/>' +
-          'Track: <strong>' + escapeHtml(trackId) + '</strong><br/>' +
+          escapeHtml(plan.subject) + ' · ' + escapeHtml(plan.person) + '<br/>' +
+          'Line: <strong>' + escapeHtml(trackId) + '</strong><br/>' +
           (task.stage ? 'Stage: <strong>' + escapeHtml(task.stage) + '</strong><br/>' : '') +
           'Unit: <strong>' + escapeHtml(task.unit) + '</strong><br/>' +
           effort +
@@ -903,8 +1396,10 @@
     function renderSummaryTiles() {
       var el = $('summary-tiles');
       if (!el) return;
-      var all = [];
-      state.plans.forEach(function (p) { all = all.concat(p.tasks); });
+      // What is on screen, not what is in the registry: a unit filter that
+      // did not move the totals would make the totals a lie.
+      var entries = visibleEntries();
+      var all = entries.map(function (e) { return e.task; });
       var totals = totalsOf(all);
 
       var peak = 0, peakLabel = '';
@@ -920,10 +1415,15 @@
       });
 
       var people = {};
-      state.plans.forEach(function (p) { people[p.person] = true; });
+      var shownPlans = {};
+      entries.forEach(function (e) {
+        people[e.plan.person] = true;
+        shownPlans[e.plan.id] = true;
+      });
 
       var tiles = [
-        ['Plans', state.plans.length, ''],
+        ['Plans', Object.keys(shownPlans).length, state.plans.length > Object.keys(shownPlans).length
+          ? 'of ' + state.plans.length : ''],
         ['People', Object.keys(people).length, ''],
         ['Deliverables', totals.count, ''],
         ['Effort', formatNumber(totals.mh) + ' Mh', (totals.mh / HOURS_PER_FTE_YEAR).toFixed(1) + ' FTE-yr'],
@@ -950,9 +1450,11 @@
 
     function openPlansModal() {
       draftPlans = state.registry.map(function (p) {
-        return { id: p.id, url: p.url, person: p.person, subject: p.subject };
+        return { id: p.id, url: p.url, person: p.person, subject: p.subject, unit: p.unit || '' };
       });
-      if (!draftPlans.length) draftPlans.push({ id: '', url: '', person: '', subject: '' });
+      if (!draftPlans.length) draftPlans.push(blankPlan());
+      $('config-name-input').value = state.activeConfig;
+      renderConfigPickers();
       renderPlansRows();
       showModal('plans-modal');
     }
@@ -961,14 +1463,16 @@
 
     function addPlanRow() {
       readPlansRows();
-      draftPlans.push({ id: '', url: '', person: '', subject: '' });
+      draftPlans.push(blankPlan());
       renderPlansRows();
     }
+
+    function blankPlan() { return { id: '', url: '', person: '', subject: '', unit: '' }; }
 
     function removePlanRow(index) {
       readPlansRows();
       draftPlans.splice(index, 1);
-      if (!draftPlans.length) draftPlans.push({ id: '', url: '', person: '', subject: '' });
+      if (!draftPlans.length) draftPlans.push(blankPlan());
       renderPlansRows();
     }
 
@@ -982,6 +1486,7 @@
         '<tr class="bg-slate-100 text-slate-700 font-bold text-[10px] uppercase tracking-wider">' +
           '<th class="py-1.5 px-2 text-left w-40">Subject</th>' +
           '<th class="py-1.5 px-2 text-left w-36">Person</th>' +
+          '<th class="py-1.5 px-2 text-left w-28">Unit</th>' +
           '<th class="py-1.5 px-2 text-left">Sheet URL or ID</th>' +
           '<th class="py-1.5 px-2 text-left w-32">Status</th>' +
           '<th class="py-1.5 px-2 w-8"></th>' +
@@ -999,6 +1504,8 @@
             'placeholder="Product X" class="w-full px-2 py-1 border border-slate-300 rounded text-xs outline-none focus:border-indigo-600"></td>' +
           '<td class="py-1.5 px-2"><input data-plan="' + i + '" data-field="person" value="' + escapeHtml(plan.person) + '" ' +
             'placeholder="A. Martin" class="w-full px-2 py-1 border border-slate-300 rounded text-xs outline-none focus:border-indigo-600"></td>' +
+          '<td class="py-1.5 px-2"><input data-plan="' + i + '" data-field="unit" value="' + escapeHtml(plan.unit || '') + '" ' +
+            'placeholder="Systems" list="unit-options" class="w-full px-2 py-1 border border-slate-300 rounded text-xs outline-none focus:border-indigo-600"></td>' +
           '<td class="py-1.5 px-2"><input data-plan="' + i + '" data-field="url" value="' + escapeHtml(plan.url) + '" ' +
             'placeholder="https://docs.google.com/spreadsheets/d/…" class="w-full px-2 py-1 border border-slate-300 rounded text-xs font-mono outline-none focus:border-indigo-600"></td>' +
           '<td class="py-1.5 px-2 text-[11px]">' + status + '</td>' +
@@ -1008,7 +1515,10 @@
         '</tr>';
       });
 
-      body.innerHTML = html + '</tbody></table>';
+      body.innerHTML = html + '</tbody></table>' +
+        '<datalist id="unit-options">' + state.units.map(function (u) {
+          return '<option value="' + escapeHtml(u) + '"></option>';
+        }).join('') + '</datalist>';
       Array.prototype.forEach.call(body.querySelectorAll('[data-remove]'), function (btn) {
         btn.onclick = function () { removePlanRow(Number(btn.dataset.remove)); };
       });
@@ -1061,17 +1571,275 @@
      * View controls
      * ================================================================ */
 
-    function toggleCompact(on) {
-      state.compact = !!on;
-      document.body.classList.toggle('compact', state.compact);
-      storageSet('compact', state.compact ? '1' : '0');
+    /* ================================================================
+     * View options
+     *
+     * Every one of these is remembered per browser, so the page you come back
+     * to is the page you left.
+     * ================================================================ */
+
+    function applyBodyClasses() {
+      var body = document.body;
+      ['compact', 'normal', 'tall'].forEach(function (d) {
+        body.classList.toggle('density-' + d, state.density === d);
+      });
+      // Kept so anything still asking for ".compact" keeps working.
+      body.classList.toggle('compact', state.density === 'compact');
+      body.classList.toggle('labels-off', state.labelMode === 'off');
+      body.classList.toggle('labels-inside', state.labelMode === 'inside');
+      body.classList.toggle('show-line-labels', state.showLineLabels);
+      body.classList.toggle('hide-gates', !state.showGates);
+    }
+
+    function setDensity(value) {
+      state.density = ['compact', 'normal', 'tall'].indexOf(value) === -1 ? 'normal' : value;
+      storageSet('density', state.density);
+      var sel = $('density-select');
+      if (sel) sel.value = state.density;
+      applyBodyClasses();
       renderRows();
+    }
+
+    /** Kept for the old checkbox and for anything scripting the page. */
+    function toggleCompact(on) { setDensity(on ? 'compact' : 'normal'); }
+
+    function setLabelMode(value) {
+      state.labelMode = ['auto', 'inside', 'off'].indexOf(value) === -1 ? 'auto' : value;
+      storageSet('labels', state.labelMode);
+      applyBodyClasses();
+      renderRows();
+    }
+
+    function setColorBy(value) {
+      state.colorBy = ['subject', 'person', 'unit', 'stage', 'progress'].indexOf(value) === -1 ? 'subject' : value;
+      storageSet('color_by', state.colorBy);
+      renderRows();
+    }
+
+    function setGrouping(value) {
+      var known = GROUPINGS.filter(function (g) { return g.id === value; })[0];
+      state.grouping = known ? value : GROUPINGS[0].id;
+      storageSet('grouping', state.grouping);
+      var sel = $('grouping-select');
+      if (sel) sel.value = state.grouping;
+      renderRows();
+    }
+
+    function toggleMetrics(on) {
+      state.showMetrics = !!on;
+      storageSet('show_metrics', state.showMetrics ? '1' : '0');
+      renderRows();
+    }
+
+    function toggleLineLabels(on) {
+      state.showLineLabels = !!on;
+      storageSet('show_line_labels', state.showLineLabels ? '1' : '0');
+      applyBodyClasses();
+      renderRows();
+    }
+
+    function toggleOwnUnit(on) {
+      state.ownUnitOnly = !!on;
+      storageSet('own_unit_only', state.ownUnitOnly ? '1' : '0');
+      render();
+    }
+
+    function toggleViewMenu(force) {
+      var menu = $('view-menu');
+      var open = force === undefined ? menu.classList.contains('hidden') : !!force;
+      menu.classList.toggle('hidden', !open);
+      $('view-btn').setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
+    /* ---------------- unit filter ---------------- */
+
+    /**
+     * The units across every plan. A unit that disappears from the data loses
+     * its chip; a new one arrives selected, because the page should not start
+     * hiding work nobody asked it to hide.
+     */
+    function refreshUnits() {
+      var seen = {};
+      state.plans.forEach(function (p) {
+        p.tasks.forEach(function (t) { seen[t.unit] = true; });
+      });
+      var units = Object.keys(seen).sort(function (a, b) {
+        if (a === 'Unassigned') return 1;
+        if (b === 'Unassigned') return -1;
+        return a.localeCompare(b);
+      });
+      state.units = units;
+
+      if (!state.unitsInitialised) {
+        state.unitsInitialised = true;
+        var stored = storageGet('selected_units', null);
+        if (stored === null) {
+          state.selectedUnits = new Set(units);
+        } else {
+          // An empty stored selection is a deliberate "show nothing", so it is
+          // honoured rather than quietly reset to everything.
+          var picked = stored === '' ? [] : stored.split(UNIT_SEPARATOR);
+          state.selectedUnits = new Set(picked.filter(function (u) { return units.indexOf(u) !== -1; }));
+        }
+      } else {
+        // A unit that turns up after the first load arrives selected: the page
+        // should not start hiding work nobody asked it to hide.
+        units.forEach(function (u) { if (!state.unitsSeen[u]) state.selectedUnits.add(u); });
+        state.selectedUnits = new Set(Array.from(state.selectedUnits).filter(function (u) {
+          return units.indexOf(u) !== -1;
+        }));
+      }
+      state.unitsSeen = seen;
+      renderUnitChips();
+    }
+
+    function renderUnitChips() {
+      var bar = $('unit-bar');
+      if (!bar) return;
+      $('unit-filter-bar').classList.toggle('hidden', state.units.length < 2);
+      bar.innerHTML = state.units.map(function (unit) {
+        var on = state.selectedUnits.has(unit);
+        return '<span class="unit-chip' + (on ? '' : ' off') + '" data-unit="' + escapeHtml(unit) + '" ' +
+          'role="checkbox" tabindex="0" aria-checked="' + (on ? 'true' : 'false') + '">' +
+          '<span class="dot" style="background:' + subjectTint(unit).bar + '"></span>' +
+          escapeHtml(unit) + '</span>';
+      }).join('');
+      Array.prototype.forEach.call(bar.querySelectorAll('[data-unit]'), function (chip) {
+        chip.onclick = function () { toggleUnit(chip.dataset.unit); };
+        chip.onkeydown = function (e) {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleUnit(chip.dataset.unit); }
+        };
+      });
+    }
+
+    function toggleUnit(unit) {
+      if (state.selectedUnits.has(unit)) state.selectedUnits.delete(unit);
+      else state.selectedUnits.add(unit);
+      storageSet('selected_units', Array.from(state.selectedUnits).join(UNIT_SEPARATOR));
+      renderUnitChips();
+      render();
+    }
+
+    function selectAllUnits(all) {
+      state.selectedUnits = all ? new Set(state.units) : new Set();
+      storageSet('selected_units', Array.from(state.selectedUnits).join(UNIT_SEPARATOR));
+      renderUnitChips();
+      render();
+    }
+
+    /* ---------------- saved sets of plans ---------------- */
+
+    function renderConfigPickers() {
+      var options = ['<option value="">Current list</option>'].concat(state.configs.map(function (c) {
+        return '<option value="' + escapeHtml(c.name) + '"' +
+          (c.name === state.activeConfig ? ' selected' : '') + '>' + escapeHtml(c.name) + '</option>';
+      }));
+      var top = $('config-select');
+      if (top) top.innerHTML = options.join('');
+      var manage = $('config-manage-select');
+      if (manage) {
+        manage.innerHTML = state.configs.length
+          ? state.configs.map(function (c) {
+              return '<option value="' + escapeHtml(c.name) + '"' +
+                (c.name === state.activeConfig ? ' selected' : '') + '>' +
+                escapeHtml(c.name) + (c.savedAt ? ' (' + c.savedAt + ')' : '') + '</option>';
+            }).join('')
+          : '<option value="">— none saved —</option>';
+      }
+    }
+
+    function configNamed(name) {
+      return state.configs.filter(function (c) { return c.name === name; })[0] || null;
+    }
+
+    function onConfigPicked(name) {
+      state.activeConfig = name || '';
+      storageSet('config', state.activeConfig);
+      loadPortfolio();
+    }
+
+    function saveConfigFromModal() {
+      readPlansRows();
+      var name = $('config-name-input').value.trim();
+      if (!name) { showToast('Give the set a name first.', 'error'); return; }
+      var plans = draftPlans.filter(function (p) { return p.url !== ''; });
+      if (!plans.length) { showToast('A set needs at least one plan.', 'error'); return; }
+      if (!hasBackend()) { showToast('Sets are stored by the Apps Script web app.', 'error'); return; }
+
+      updateStatus('Saving set…', 'syncing');
+      google.script.run
+        .withSuccessHandler(function (res) {
+          state.configs = (res && res.configs) || [];
+          state.activeConfig = name;
+          storageSet('config', name);
+          renderConfigPickers();
+          updateStatus('Loaded', 'connected');
+          showToast('Set “' + name + '” saved', 'success');
+        })
+        .withFailureHandler(function (err) {
+          updateStatus('Save failed', 'error');
+          showToast('Could not save the set: ' + (err && err.message ? err.message : err), 'error');
+        })
+        .savePortfolioConfig(name, plans);
+    }
+
+    function loadConfigFromModal() {
+      var name = $('config-manage-select').value;
+      if (!name) return;
+      closePlansModal();
+      onConfigPicked(name);
+    }
+
+    function renameConfigFromModal() {
+      var from = $('config-manage-select').value;
+      if (!from) return;
+      var to = window.prompt('New name for the set “' + from + '”:', from);
+      if (to === null) return;
+      to = String(to).trim();
+      if (!to) { showToast('A set needs a name.', 'error'); return; }
+      if (!hasBackend()) { showToast('Sets are stored by the Apps Script web app.', 'error'); return; }
+      google.script.run
+        .withSuccessHandler(function (res) {
+          state.configs = (res && res.configs) || [];
+          if (state.activeConfig === from) {
+            state.activeConfig = to;
+            storageSet('config', to);
+          }
+          $('config-name-input').value = state.activeConfig;
+          renderConfigPickers();
+          showToast('Renamed to “' + to + '”', 'success');
+        })
+        .withFailureHandler(function (err) {
+          showToast('Could not rename: ' + (err && err.message ? err.message : err), 'error');
+        })
+        .renamePortfolioConfig(from, to);
+    }
+
+    function deleteConfigFromModal() {
+      var name = $('config-manage-select').value;
+      if (!name) return;
+      if (!window.confirm('Delete the set “' + name + '”? The plans themselves are not touched.')) return;
+      if (!hasBackend()) { showToast('Sets are stored by the Apps Script web app.', 'error'); return; }
+      google.script.run
+        .withSuccessHandler(function (res) {
+          state.configs = (res && res.configs) || [];
+          if (state.activeConfig === name) {
+            state.activeConfig = '';
+            storageSet('config', '');
+          }
+          renderConfigPickers();
+          showToast('Set “' + name + '” deleted', 'success');
+        })
+        .withFailureHandler(function (err) {
+          showToast('Could not delete: ' + (err && err.message ? err.message : err), 'error');
+        })
+        .deletePortfolioConfig(name);
     }
 
     function toggleGates(on) {
       state.showGates = !!on;
-      document.body.classList.toggle('hide-gates', !state.showGates);
       storageSet('show_gates', state.showGates ? '1' : '0');
+      applyBodyClasses();
       renderGates();
     }
 
@@ -1105,20 +1873,22 @@
     function loadDemo() {
       var y = new Date().getFullYear();
       var iso = function (yy, m, d) { return toISO(new Date(yy, m, d)); };
-      var mk = function (id, subject, person, stages, tasks, gates) {
-        return { id: id, subject: subject, person: person, ok: true, error: '', sheetName: subject + ' sheet',
-                 stages: stages, yRows: [], tracks: [], gates: gates || [], tasks: tasks };
+      var mk = function (id, subject, person, unit, stages, tasks, gates) {
+        return { id: id, subject: subject, person: person, unit: unit, ok: true, error: '',
+                 sheetName: subject + ' sheet', stages: stages,
+                 yRows: tasks.map(function (t) { return t.trackId; }),
+                 tracks: [], gates: gates || [], tasks: tasks };
       };
       onPortfolioLoaded({ plans: [
-        mk('p1', 'Product X', 'A. Martin', ['Concept', 'Design'], [
+        mk('p1', 'Product X', 'A. Martin', 'Systems', ['Concept', 'Design'], [
           { rowNum:2, trackId:'T1', stage:'Concept', unit:'Systems', title:'Requirements', amount:320, currency:'MH', consumed:280, start:iso(y,0,5), end:iso(y,2,27), comment:'' },
           { rowNum:3, trackId:'T2', stage:'Design', unit:'Mechanical', title:'Architecture', amount:600, currency:'MH', consumed:120, start:iso(y,3,1), end:iso(y,7,30), comment:'' },
           { rowNum:4, trackId:'T3', stage:'Design', unit:'Purchasing', title:'Tooling order', amount:48000, currency:'EUR', consumed:0, start:iso(y,5,1), end:iso(y,8,15), comment:'' }
         ], [{ name:'SR1', date:iso(y,3,15), type:'sys_review', isHc:false }]),
-        mk('p2', 'Product X', 'S. Keller', ['Design'], [
+        mk('p2', 'Product X', 'S. Keller', 'Electronics', ['Design'], [
           { rowNum:2, trackId:'E1', stage:'Design', unit:'Electronics', title:'Board design', amount:480, currency:'MH', consumed:500, start:iso(y,2,1), end:iso(y,6,30), comment:'over budget' }
         ]),
-        mk('p3', 'Platform Y', 'M. Okafor', ['Build', 'Validate'], [
+        mk('p3', 'Platform Y', 'M. Okafor', 'Software', ['Build', 'Validate'], [
           { rowNum:2, trackId:'S1', stage:'Build', unit:'Software', title:'Firmware v1', amount:880, currency:'MH', consumed:300, start:iso(y,1,1), end:iso(y,6,30), comment:'' },
           { rowNum:3, trackId:'S2', stage:'Validate', unit:'Quality', title:'Test campaign', amount:420, currency:'MH', consumed:0, start:iso(y,7,1), end:iso(y,10,30), comment:'' }
         ], [{ name:'HC-R1', date:iso(y,6,15), type:'hc_review', isHc:true }])
@@ -1138,23 +1908,55 @@
     window.savePlans = savePlans;
     window.toggleCompact = toggleCompact;
     window.toggleGates = toggleGates;
+    window.toggleMetrics = toggleMetrics;
+    window.toggleLineLabels = toggleLineLabels;
+    window.toggleOwnUnit = toggleOwnUnit;
+    window.toggleViewMenu = toggleViewMenu;
+    window.setDensity = setDensity;
+    window.setLabelMode = setLabelMode;
+    window.setColorBy = setColorBy;
+    window.setGrouping = setGrouping;
+    window.selectAllUnits = selectAllUnits;
+    window.onConfigPicked = onConfigPicked;
+    window.saveConfigFromModal = saveConfigFromModal;
+    window.loadConfigFromModal = loadConfigFromModal;
+    window.renameConfigFromModal = renameConfigFromModal;
+    window.deleteConfigFromModal = deleteConfigFromModal;
+    window.setZoom = setZoom;
     window.zoomToFit = zoomToFit;
     window.collapseAll = collapseAll;
 
     function boot() {
       state.dayWidth = clamp(parseFloat(storageGet('day_width', '0.5')) || 0.5, 0.1, 3);
-      state.compact = storageGet('compact', '0') === '1';
+      state.density = storageGet('density', storageGet('compact', '0') === '1' ? 'compact' : 'normal');
+      state.labelMode = storageGet('labels', 'auto');
+      state.colorBy = storageGet('color_by', 'subject');
+      state.grouping = storageGet('grouping', GROUPINGS[0].id);
       state.showGates = storageGet('show_gates', '1') === '1';
+      state.showMetrics = storageGet('show_metrics', '1') === '1';
+      state.showLineLabels = storageGet('show_line_labels', '1') === '1';
+      state.ownUnitOnly = storageGet('own_unit_only', '0') === '1';
+      state.activeConfig = storageGet('config', '');
       try {
         var saved = JSON.parse(storageGet('collapsed', '[]'));
         if (Array.isArray(saved)) state.collapsed = new Set(saved);
       } catch (e) { /* ignore */ }
 
+      $('grouping-select').innerHTML = GROUPINGS.map(function (g) {
+        return '<option value="' + g.id + '">' + escapeHtml(g.label) + '</option>';
+      }).join('');
+
       $('zoom-slider').value = state.dayWidth;
-      $('compact-toggle').checked = state.compact;
-      document.body.classList.toggle('compact', state.compact);
+      $('grouping-select').value = state.grouping;
+      $('density-select').value = state.density;
+      $('labels-select').value = state.labelMode;
+      $('color-select').value = state.colorBy;
       $('gates-toggle').checked = state.showGates;
-      document.body.classList.toggle('hide-gates', !state.showGates);
+      $('metrics-toggle').checked = state.showMetrics;
+      $('line-labels-toggle').checked = state.showLineLabels;
+      $('own-unit-toggle').checked = state.ownUnitOnly;
+      applyBodyClasses();
+      renderConfigPickers();
 
       $('zoom-slider').addEventListener('input', function (e) { setZoom(parseFloat(e.target.value)); });
       var debounce = null;
@@ -1164,7 +1966,14 @@
         debounce = setTimeout(function () { applySearch(v); }, 160);
       });
       document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') closePlansModal();
+        if (e.key === 'Escape') { closePlansModal(); toggleViewMenu(false); }
+      });
+      // A menu that will not close is worse than no menu.
+      document.addEventListener('mousedown', function (e) {
+        if (!$('view-menu').classList.contains('hidden') &&
+            !e.target.closest('#view-menu') && !e.target.closest('#view-btn')) {
+          toggleViewMenu(false);
+        }
       });
       window.addEventListener('resize', function () { renderRows(); });
 

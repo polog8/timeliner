@@ -28,8 +28,25 @@ var SHEET_NAMES = {
   TRACKS: 'tracks'
 };
 
+/**
+ * The gap left between two track orders. Wide enough that a track can be
+ * dropped between two others on its midpoint, over and over, without anything
+ * having to be renumbered - which is what keeps the baseline pointing at the
+ * tracks it was captured against.
+ */
+var TRACK_ORDER_STEP = 10;
+
 /** Script-wide key holding the portfolio registry (see getPortfolioPlans). */
 var PORTFOLIO_PROPERTY = 'timeliner.portfolio.plans';
+
+/** Script-wide key holding the named portfolio configurations. */
+var PORTFOLIO_CONFIGS_PROPERTY = 'timeliner.portfolio.configs';
+
+/**
+ * Script properties hold 9 KB per value. Refusing a save that would not fit
+ * is better than a silent truncation that loses somebody's configuration.
+ */
+var PORTFOLIO_CONFIGS_LIMIT = 8500;
 
 /** Gate tabs, in render order, with the type/flag the UI expects. */
 var GATE_SOURCES = [
@@ -302,6 +319,7 @@ function getPlannerData(sheetIdOrUrl) {
     tasks.push({
       rowNum: rowNum,
       id: 'task_' + rowNum,
+      ref: cleanString_(pick_(row, cols.ref)),
       trackId: trackId,
       stage: itemStage,
       unit: unit,
@@ -328,16 +346,7 @@ function getPlannerData(sheetIdOrUrl) {
     if (trackStageMap[task.trackId]) task.stage = trackStageMap[task.trackId];
   });
 
-  // Declared order first, then anything the plan uses but the tab never
-  // mentioned, so adding a track to the tab is enough to place it.
-  var ordered = [];
-  declaredTracks.forEach(function (t) {
-    if (yRows.indexOf(t.trackId) !== -1 && ordered.indexOf(t.trackId) === -1) ordered.push(t.trackId);
-  });
-  yRows.forEach(function (id) {
-    if (ordered.indexOf(id) === -1) ordered.push(id);
-  });
-  yRows = ordered;
+  yRows = mergeTrackOrder_(yRows, declaredTracks);
 
   units.sort(function (a, b) {
     if (a === 'Unassigned') return 1;
@@ -364,6 +373,41 @@ function getPlannerData(sheetIdOrUrl) {
 /* ------------------------------------------------------------------ */
 /* Tracks                                                              */
 /* ------------------------------------------------------------------ */
+
+/**
+ * Decides the order the track rows are drawn in, from the order the plan puts
+ * them in and whatever the `tracks` tab declares.
+ *
+ * Every track gets a number: the one the tab declares, or else ten times its
+ * position in the plan. Sorting on that number is the whole rule, and it is
+ * the same arithmetic the chart does when it drops a track between two
+ * others, so a position chosen on screen survives the round trip.
+ *
+ * The earlier rule - every declared track first, everything else after - was
+ * wrong the moment the tab was only partly filled: declaring ONE track in
+ * order to position it sent it to the top of the chart instead of leaving it
+ * where it was dropped. Here an empty tab changes nothing at all, one entry
+ * moves exactly one row, and a tab listing every track decides everything.
+ */
+function mergeTrackOrder_(planOrder, declaredTracks) {
+  var ids = (planOrder || []).slice();
+  if (ids.length < 2) return ids;
+
+  var declared = {};
+  (declaredTracks || []).forEach(function (t) {
+    if (typeof t.order === 'number' && isFinite(t.order)) declared[t.trackId] = t.order;
+  });
+
+  return ids.map(function (id, at) {
+    return {
+      id: id,
+      order: declared.hasOwnProperty(id) ? declared[id] : (at + 1) * TRACK_ORDER_STEP,
+      at: at
+    };
+  }).sort(function (x, y) {
+    return x.order === y.order ? x.at - y.at : x.order - y.order;
+  }).map(function (d) { return d.id; });
+}
 
 /**
  * Reads the optional `tracks` tab, which turns a track from "whatever string
@@ -446,17 +490,56 @@ function upsertTrack(trackId, fields, sheetIdOrUrl) {
 }
 
 /**
- * Writes a whole ordering at once, used when tracks are reordered in the
- * chart. `entries` is [{trackId, order, label, stage}].
+ * Writes a whole ordering at once: the chart's track order becomes the tab's
+ * order, renumbered in tens. `entries` is [{trackId, label, stage}] in the
+ * order the rows are drawn.
+ *
+ * The tab is rewritten rather than patched row by row, so it always mirrors
+ * the chart exactly. That matters: a half-declared tab is precisely what used
+ * to send a repositioned track to the top of the chart. A track already in
+ * the tab but missing from `entries` - all its deliverables are parked, so it
+ * is not drawn - keeps its label and stage and is appended after, where its
+ * position cannot be seen anyway.
  */
 function saveTrackOrder(entries, sheetIdOrUrl) {
-  var list = entries || [];
+  var list = (entries || []).filter(function (e) { return e && cleanString_(e.trackId) !== ''; });
   if (!list.length) return { success: true, count: 0 };
+
   var ss = getSpreadsheet(sheetIdOrUrl);
+  var existing = readTracks_(ss);
+  var byId = {};
+  existing.forEach(function (t) { byId[t.trackId] = t; });
+
+  var rows = [];
+  var seen = {};
+  var push = function (id, label, stage) {
+    if (seen[id]) return;
+    seen[id] = true;
+    rows.push([id, label, (rows.length + 1) * TRACK_ORDER_STEP, stage]);
+  };
+
   list.forEach(function (entry) {
-    upsertTrack(entry.trackId, { order: entry.order, label: entry.label, stage: entry.stage }, sheetIdOrUrl);
+    var id = cleanString_(entry.trackId);
+    var prev = byId[id] || { label: '', stage: '' };
+    push(id,
+      (entry.label === undefined || entry.label === null) ? prev.label : cleanString_(entry.label),
+      (entry.stage === undefined || entry.stage === null) ? prev.stage : cleanString_(entry.stage));
   });
-  return { success: true, count: list.length };
+  existing.forEach(function (t) { push(t.trackId, t.label, t.stage); });
+
+  var sheet = ss.getSheetByName(SHEET_NAMES.TRACKS);
+  if (!sheet) sheet = ss.insertSheet(SHEET_NAMES.TRACKS);
+  if (sheet.getMaxColumns() < 4) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), 4 - sheet.getMaxColumns());
+  }
+  if (sheet.getMaxRows() < rows.length + 1) {
+    sheet.insertRowsAfter(sheet.getMaxRows(), rows.length + 1 - sheet.getMaxRows());
+  }
+  sheet.clear();
+  sheet.getRange(1, 1, 1, 4).setValues([['Track', 'Label', 'Order', 'Stage']]);
+  if (rows.length) sheet.getRange(2, 1, rows.length, 4).setValues(rows);
+  SpreadsheetApp.flush();
+  return { success: true, count: rows.length };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1011,18 +1094,118 @@ function getPortfolioPlans() {
 }
 
 function savePortfolioPlans(plans) {
-  var list = (plans || []).filter(function (p) {
+  var list = normalizePlanRegistry_(plans);
+  PropertiesService.getScriptProperties().setProperty(PORTFOLIO_PROPERTY, JSON.stringify(list));
+  return { success: true, plans: list };
+}
+
+/**
+ * One shape for a registry entry, whether it arrives from the live registry
+ * or out of a saved configuration. `unit` is the department the person
+ * belongs to, which is what lets the portfolio narrow a plan down to that
+ * person's own deliverables instead of everything their sheet tracks.
+ */
+function normalizePlanRegistry_(plans) {
+  return (plans || []).filter(function (p) {
     return p && cleanString_(p.url) !== '';
   }).map(function (p, i) {
     return {
       id: cleanString_(p.id) || ('plan_' + (i + 1) + '_' + new Date().getTime()),
       url: cleanString_(p.url),
       person: cleanString_(p.person),
-      subject: cleanString_(p.subject)
+      subject: cleanString_(p.subject),
+      unit: cleanString_(p.unit)
     };
   });
-  PropertiesService.getScriptProperties().setProperty(PORTFOLIO_PROPERTY, JSON.stringify(list));
-  return { success: true, plans: list };
+}
+
+/* ------------------------------------------------------------------ */
+/* Saved portfolio configurations                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A configuration is a named set of plans. They live in script properties
+ * next to the registry, so they follow the person to whatever browser they
+ * open the web app from - which a browser-local list could not do - and a
+ * team shares the same shortlist.
+ */
+function getPortfolioConfigs() {
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(PORTFOLIO_CONFIGS_PROPERTY);
+    if (!raw) return [];
+    var parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(function (c) {
+      return c && cleanString_(c.name) !== '';
+    }).map(function (c) {
+      return {
+        name: cleanString_(c.name),
+        plans: normalizePlanRegistry_(c.plans),
+        savedAt: cleanString_(c.savedAt)
+      };
+    });
+  } catch (err) {
+    return [];
+  }
+}
+
+/** Creates or replaces one configuration. Names are unique, case-insensitively. */
+function savePortfolioConfig(name, plans) {
+  var label = cleanString_(name);
+  if (label === '') throw new Error('A configuration needs a name.');
+  var list = getPortfolioConfigs().filter(function (c) {
+    return c.name.toLowerCase() !== label.toLowerCase();
+  });
+  list.push({
+    name: label,
+    plans: normalizePlanRegistry_(plans),
+    savedAt: formatDateISO(new Date())
+  });
+  return { success: true, configs: writePortfolioConfigs_(list) };
+}
+
+function deletePortfolioConfig(name) {
+  var label = cleanString_(name).toLowerCase();
+  var list = getPortfolioConfigs().filter(function (c) {
+    return c.name.toLowerCase() !== label;
+  });
+  return { success: true, configs: writePortfolioConfigs_(list) };
+}
+
+function renamePortfolioConfig(oldName, newName) {
+  var from = cleanString_(oldName).toLowerCase();
+  var to = cleanString_(newName);
+  if (to === '') throw new Error('A configuration needs a name.');
+  var found = false;
+  var list = getPortfolioConfigs().filter(function (c) {
+    // Drop anything already sitting on the new name, so a rename cannot
+    // leave two configurations the page would show as the same one.
+    if (c.name.toLowerCase() === to.toLowerCase() && c.name.toLowerCase() !== from) return false;
+    return true;
+  }).map(function (c) {
+    if (c.name.toLowerCase() !== from) return c;
+    found = true;
+    return { name: to, plans: c.plans, savedAt: c.savedAt };
+  });
+  if (!found) throw new Error('No saved configuration named "' + cleanString_(oldName) + '".');
+  return { success: true, configs: writePortfolioConfigs_(list) };
+}
+
+function writePortfolioConfigs_(list) {
+  var sorted = list.slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
+  var payload = JSON.stringify(sorted);
+  if (payload.length > PORTFOLIO_CONFIGS_LIMIT) {
+    throw new Error('That would not fit in the script\u2019s storage (' + payload.length +
+      ' characters of ' + PORTFOLIO_CONFIGS_LIMIT +
+      '). Delete a saved configuration before adding another.');
+  }
+  PropertiesService.getScriptProperties().setProperty(PORTFOLIO_CONFIGS_PROPERTY, payload);
+  return sorted;
+}
+
+/** Registry and saved configurations in one round trip, for page load. */
+function getPortfolioBootstrap() {
+  return { plans: getPortfolioPlans(), configs: getPortfolioConfigs() };
 }
 
 /**
@@ -1041,6 +1224,7 @@ function getPortfolioData(plansOverride) {
       url: cleanString_(entry.url),
       person: cleanString_(entry.person) || 'Unassigned',
       subject: cleanString_(entry.subject) || 'Unsorted',
+      unit: cleanString_(entry.unit),
       ok: false,
       error: '',
       sheetName: '',

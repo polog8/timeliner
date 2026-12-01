@@ -19,3 +19,23 @@ Deliverables Gantt planner and scheduler, driven by a Google Sheet.
 3. Build your data sheet from `Template/timeliner-planner-template.xlsx` — see
    [`Template/README.md`](Template/README.md) for the schema.
 4. Open the web app and paste the sheet URL into the **Connect** dialog.
+
+## How a chart row is decided
+
+Every deliverable gets a row of its own, named after its **Ref** — you never
+have to invent or type a track name. Drag a bar onto another deliverable's row
+and the two share that row; drop one on the seam between two rows and it gets a
+row of its own, placed there. The planner writes those decisions into a hidden
+`Line` column and into the `tracks` tab, which is why neither needs filling in
+by hand.
+
+## Portfolio page
+
+`?page=portfolio` aggregates several plans read-only. A **set** is a named list
+of plans; it is stored by the script, so it follows you between machines, while
+*which* set you last opened is remembered by your browser. The **View** menu
+holds the tree (subject → person → stage, person → subject → stage, unit first,
+and others), the row height, how labels are placed, and what the bar colours
+mean. The unit chips narrow the whole page to chosen departments, and
+"Only each person's own unit" limits each plan to the deliverables of the unit
+its person belongs to.

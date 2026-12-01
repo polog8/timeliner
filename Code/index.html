@@ -243,13 +243,14 @@
     }
     /* Progress actually booked against a deliverable, drawn inside the bar so
        it reads against the planned width rather than next to it. */
+    /* The fill's colour is set per bar, in the direction that keeps the bar's
+       own text readable on it - a flat white veil used to wash the label out. */
     .task-progress {
       position: absolute; left: 0; top: 0; bottom: 0;
-      background: rgba(255, 255, 255, 0.42);
       border-right: 1px solid rgba(15, 23, 42, 0.35);
       pointer-events: none;
     }
-    .task-progress.over { background: rgba(127, 29, 29, 0.35); border-right-color: #7f1d1d; }
+    .task-progress.over { border-right-color: #7f1d1d; }
     body:not(.show-progress) .task-progress { display: none; }
 
     /* Drop line shown when a drag hovers the seam between two tracks. */
@@ -307,8 +308,11 @@
     .baseline-ghost.early { border-color: #059669; background: repeating-linear-gradient(45deg, rgba(5,150,105,.10), rgba(5,150,105,.10) 4px, transparent 4px, transparent 8px); }
     body:not(.show-baseline) .baseline-ghost { display: none; }
 
-    .task-title { padding: 0 6px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; pointer-events: none; flex: 1; min-width: 0; }
-    .task-amount { padding: 0 6px 0 0; font-size: 9px; font-weight: 800; opacity: 0.92; white-space: nowrap; pointer-events: none; flex: none; }
+    /* Positioned, so the label paints ABOVE the booked-effort fill. An absolute
+       sibling otherwise paints over in-flow text, which is why the fill used to
+       be a translucent veil and the label had to be read through it. */
+    .task-title { position: relative; z-index: 1; padding: 0 6px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; pointer-events: none; flex: 1; min-width: 0; }
+    .task-amount { position: relative; z-index: 1; padding: 0 6px 0 0; font-size: 9px; font-weight: 800; opacity: 0.92; white-space: nowrap; pointer-events: none; flex: none; }
 
     /* Label for a bar too narrow to hold its own text. It sits in the row next
        to the bar rather than inside it, so the coloured area keeps encoding the
@@ -664,8 +668,9 @@
           <input type="text" id="task-title-input" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs outline-none focus:border-blue-600">
         </div>
         <div class="flex flex-col gap-1">
-          <label for="task-track-input" class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Track</label>
-          <input type="text" id="task-track-input" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs outline-none focus:border-blue-600">
+          <label for="task-ref-input" class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Ref</label>
+          <input type="text" id="task-ref-input" placeholder="auto" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs outline-none focus:border-blue-600">
+          <input type="hidden" id="task-track-input">
         </div>
         <div class="flex flex-col gap-1">
           <label for="task-stage-input" class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Stage</label>
@@ -701,7 +706,7 @@
           <datalist id="unit-options"></datalist>
         </div>
         <div class="flex flex-col gap-1">
-          <label for="task-track-list" class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Existing tracks</label>
+          <label for="task-track-list" class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Line</label>
           <select id="task-track-list" onchange="pickExistingTrack(this.value)"
                   class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs outline-none focus:border-blue-600"></select>
         </div>
@@ -844,6 +849,7 @@
     var ROUNDING_EPSILON = 0.4;                 // below this a cell reads as empty
     var STORAGE_PREFIX = 'gantt_';
     var MAX_HISTORY = 50;
+    var TRACK_ORDER_STEP = 10;                  // same step the sheet's tracks tab uses
 
     var GATE_LABELS = {
       sys_review: 'System Review Gate',
@@ -1412,6 +1418,7 @@
         return {
           rowNum: t.rowNum,
           id: t.id || ('task_' + t.rowNum),
+          ref: t.ref ? String(t.ref).trim() : '',
           trackId: t.trackId,
           stage: t.stage || '',
           unit: unit,
@@ -2408,6 +2415,91 @@
       });
     }
 
+    /* ---------------- colour, and text that can be read on it ------------- */
+
+    var INK = { r: 15, g: 23, b: 42 };
+    var PAPER = { r: 255, g: 255, b: 255 };
+    var AA_CONTRAST = 4.5;
+
+    function relativeLuminance(rgb) {
+      var f = function (c) {
+        c /= 255;
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      };
+      return 0.2126 * f(rgb.r) + 0.7152 * f(rgb.g) + 0.0722 * f(rgb.b);
+    }
+
+    function contrastRatio(l1, l2) {
+      var hi = Math.max(l1, l2);
+      var lo = Math.min(l1, l2);
+      return (hi + 0.05) / (lo + 0.05);
+    }
+
+    /** Dark or white text, whichever measures better on this colour. */
+    function bestTextOn(rgb) {
+      var lum = relativeLuminance(rgb);
+      var dark = contrastRatio(lum, relativeLuminance(INK));
+      var light = contrastRatio(lum, relativeLuminance(PAPER));
+      return light > dark
+        ? { color: '#ffffff', ratio: light }
+        : { color: '#0f172a', ratio: dark };
+    }
+
+    /**
+     * Pushes a colour away from the middle until some text can be read on it.
+     * The ramp's own mid-tones were the problem: neither ink nor paper clears
+     * AA on them, and the old rule switched to white text at a point picked by
+     * eye, well before white was actually the better of the two.
+     */
+    function readableBackground(rgb) {
+      var up = relativeLuminance(rgb) > 0.18;
+      var out = { r: rgb.r, g: rgb.g, b: rgb.b };
+      for (var i = 0; i < 16 && bestTextOn(out).ratio < AA_CONTRAST; i++) {
+        out = {
+          r: clamp(Math.round(up ? out.r * 1.12 + 6 : out.r * 0.88), 0, 255),
+          g: clamp(Math.round(up ? out.g * 1.12 + 6 : out.g * 0.88), 0, 255),
+          b: clamp(Math.round(up ? out.b * 1.12 + 6 : out.b * 0.88), 0, 255)
+        };
+      }
+      return out;
+    }
+
+    function parseColor(value) {
+      var m = String(value).match(/(\d+)[,\s]+(\d+)[,\s]+(\d+)/);
+      if (m) return { r: +m[1], g: +m[2], b: +m[3] };
+      var hex = String(value).replace('#', '');
+      if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+      var n = parseInt(hex, 16);
+      return isNaN(n) ? { r: 100, g: 116, b: 139 } : { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+    }
+
+    function blendColor(a, b, t) {
+      return {
+        r: Math.round(a.r + (b.r - a.r) * t),
+        g: Math.round(a.g + (b.g - a.g) * t),
+        b: Math.round(a.b + (b.b - a.b) * t)
+      };
+    }
+
+    /**
+     * The colour of the booked-effort fill, given the bar it sits in and the
+     * text that sits on top of it. It always moves away from the text colour,
+     * so the label reads at least as well over the fill as over the bar - which
+     * a flat white veil could not promise, and did not deliver.
+     */
+    function progressFill(barColor, textColor, over) {
+      var base = parseColor(barColor || '#64748b');
+      // The text colour comes back from the DOM as "rgb(...)", never as the
+      // hex it was written with, so it is judged by its luminance. Comparing
+      // the string was how a white label ended up on a lightened fill.
+      var onInk = relativeLuminance(parseColor(textColor || "#0f172a")) < 0.5;
+      var target = over
+        ? (onInk ? { r: 254, g: 202, b: 202 } : { r: 127, g: 29, b: 29 })
+        : (onInk ? PAPER : INK);
+      var mixed = blendColor(base, target, over ? 0.55 : 0.4);
+      return 'rgb(' + mixed.r + ',' + mixed.g + ',' + mixed.b + ')';
+    }
+
     /** Blue to red ramp used to colour bars by daily man-hour density. */
     function getDensityColor(ratio) {
       var stops = [
@@ -2423,9 +2515,10 @@
       var c2 = stops[idx + 1];
       var mix = function (a, b) { return Math.round(a + (b - a) * frac); };
       var borders = ['#0284c7', '#ca8a04', '#c2410c', '#991b1b'];
+      var bg = readableBackground({ r: mix(c1.r, c2.r), g: mix(c1.g, c2.g), b: mix(c1.b, c2.b) });
       return {
-        bg: 'rgb(' + mix(c1.r, c2.r) + ',' + mix(c1.g, c2.g) + ',' + mix(c1.b, c2.b) + ')',
-        text: scaled < 1.6 ? '#0f172a' : '#ffffff',
+        bg: 'rgb(' + bg.r + ',' + bg.g + ',' + bg.b + ')',
+        text: bestTextOn(bg).color,
         border: borders[Math.min(borders.length - 1, Math.round(scaled))]
       };
     }
@@ -2584,8 +2677,8 @@
       label.className = 'track-label';
       var unitPalette = getUnitPalette(trackTasks[0].unit);
       label.innerHTML = '<span class="unit-dot" style="background-color:' + unitPalette.dot + '"></span>' +
-        escapeHtml(trackId);
-      label.title = 'Track ' + trackId + ' — ' + trackTasks.length + ' deliverable(s)';
+        escapeHtml(trackLabelOf(trackId));
+      label.title = 'Line ' + trackId + ' — ' + trackTasks.length + ' deliverable(s)';
       row.appendChild(label);
 
       // Sorted so each bar knows the free space on either side of it, which is
@@ -2661,12 +2754,21 @@
       var titleFits = titleWidth <= innerWidth;
       var amountFits = titleFits && amountLabel && (titleWidth + amountWidth) <= innerWidth;
 
-      // Booked effort, drawn as a fill inside the planned width.
+      // Booked effort, drawn as a fill inside the planned width. The label sits
+      // on top of it, so the fill moves the bar's colour the way the label's own
+      // colour needs - lighter under dark text, darker under white - instead of
+      // veiling it in white and taking the label with it.
       var progressHtml = '';
       if (!isEuro && task.amount > 0 && task.consumed > 0) {
         var pct = Math.min(1, task.consumed / task.amount);
-        progressHtml = '<div class="task-progress' + (task.consumed > task.amount ? ' over' : '') +
-          '" style="width:' + (pct * 100).toFixed(1) + '%"></div>';
+        var over = task.consumed > task.amount;
+        // A collided bar is coloured by CSS, not inline, so name its colour here
+        // rather than read an inline style that is not there.
+        var fillBase = bar.style.backgroundColor || (isCollided ? '#ef4444' : '#64748b');
+        var fillText = bar.style.color || (isCollided ? '#ffffff' : '#0f172a');
+        progressHtml = '<div class="task-progress' + (over ? ' over' : '') +
+          '" style="width:' + (pct * 100).toFixed(1) + '%;background:' +
+          progressFill(fillBase, fillText, over) + '"></div>';
       }
 
       var outsideLabel = null;
@@ -3323,77 +3425,140 @@
     }
 
     /**
-     * Creates a track positioned between the two the pointer was hovering and
-     * moves the deliverable into it. The order value is the midpoint of its
-     * neighbours', so neither of them has to be renumbered - which is what
-     * keeps the baseline pointing at the same tracks it was captured against.
+     * Puts the deliverable's line at the seam the pointer was on.
+     *
+     * Nothing has to be named. If the deliverable already has that line to
+     * itself, only the line's position changes. If it was sharing a line, it
+     * is given one of its own, named after its ref - the ref is what
+     * identifies the deliverable, so there is no track name to invent.
+     *
+     * Positions are renumbered in tens and pushed as a whole, which is what
+     * makes the sheet's tracks tab a faithful mirror of the chart. Identities
+     * never change, so the baseline keeps pointing at the same lines it was
+     * captured against.
      */
     function insertTaskIntoNewTrack(task, newStart, newEnd, seamAt, previous) {
       var above = trackAtRowIndex(seamAt - 1);
       var below = trackAtRowIndex(seamAt);
-      var orderAbove = trackOrderOf(above);
-      var orderBelow = trackOrderOf(below);
-      var order;
-      if (orderAbove === null && orderBelow === null) order = 10;
-      else if (orderAbove === null) order = orderBelow - 10;
-      else if (orderBelow === null) order = orderAbove + 10;
-      else order = (orderAbove + orderBelow) / 2;
+      // Counted over every deliverable, not just the drawn ones: a sibling
+      // hidden by a unit filter still shares the line in the sheet.
+      var alone = state.tasks.filter(function (t) {
+        return t.trackId === previous.trackId;
+      }).length <= 1;
 
-      var suggested = suggestTrackId();
-      var label = window.prompt(
-        'Name for the new track, inserted ' +
-        (above ? 'after ' + above : 'at the top') +
-        (below ? ' and before ' + below : '') + ':', suggested);
-      if (label === null) {
-        renderPlanner();
+      // Dropped on one of its own line's edges: the line stays put, the dates move.
+      if (alone && (above === previous.trackId || below === previous.trackId)) {
+        applyTaskDates(task, newStart, newEnd, previous);
         return;
       }
-      var trackId = String(label).trim() || suggested;
 
-      var stage = (above && state.trackStageMap[above]) || (below && state.trackStageMap[below]) || task.stage || '';
+      var trackId = alone ? previous.trackId : freeTrackIdFor(task);
+      var stage = stageOfTrack(above) || stageOfTrack(below) || task.stage || '';
+
+      // The hidden track cell is written only where it is needed: a deliverable
+      // leaving a shared line needs one, and so does a row with no ref to fall
+      // back on. Everywhere else the ref already names the line.
+      var pinCell = !alone || !task.ref;
       var before = { start: previous.start, end: previous.end, trackId: previous.trackId, stage: task.stage };
       var after = { start: newStart, end: newEnd, trackId: trackId, stage: stage };
 
-      state.tracks.push({ trackId: trackId, label: '', order: order, stage: stage });
-      state.trackIndex[trackId] = state.tracks[state.tracks.length - 1];
-      insertTrackIntoOrder(trackId, seamAt);
-
+      moveTrackToSeam(trackId, above, below, stage);
       applyTaskPatch(task, after);
       var entry = { kind: 'details', taskId: task.id, rowNum: task.rowNum, before: before, after: after };
       pushHistory(entry);
       refreshAfterEdit();
 
-      syncTrackToBackend(trackId, { order: order, stage: stage });
-      syncTaskFieldsToBackend(task, after, entry, before);
-      showFloatingToast('New track “' + trackId + '” created' + (above ? ' after ' + above : ''), 'success');
+      pushTrackOrder();
+      if (pinCell || trackId !== previous.trackId ||
+          toISO(newStart) !== toISO(previous.start) || toISO(newEnd) !== toISO(previous.end)) {
+        syncTaskFieldsToBackend(task, after, entry, before);
+      }
+      showFloatingToast(alone
+        ? 'Line “' + trackLabelOf(trackId) + '” moved' + (above ? ' below ' + trackLabelOf(above) : ' to the top')
+        : '“' + task.title + '” now has its own line', 'success');
+    }
+
+    /** Moves one line between two others, then renumbers every line in tens. */
+    function moveTrackToSeam(trackId, above, below, stage) {
+      var at = state.yTracks.indexOf(trackId);
+      if (at !== -1) state.yTracks.splice(at, 1);
+      var idx;
+      if (below && state.yTracks.indexOf(below) !== -1) idx = state.yTracks.indexOf(below);
+      else if (above && state.yTracks.indexOf(above) !== -1) idx = state.yTracks.indexOf(above) + 1;
+      else idx = state.yTracks.length;
+      state.yTracks.splice(idx, 0, trackId);
+      if (stage) state.trackStageMap[trackId] = stage;
+      renumberTracks();
+    }
+
+    /** Keeps state.tracks in step with the drawn order, creating what is missing. */
+    function renumberTracks() {
+      state.yTracks.forEach(function (id, i) {
+        var declared = state.trackIndex[id];
+        if (!declared) {
+          declared = { trackId: id, label: '', order: 0, stage: state.trackStageMap[id] || '' };
+          state.tracks.push(declared);
+          state.trackIndex[id] = declared;
+        }
+        declared.order = (i + 1) * TRACK_ORDER_STEP;
+      });
+    }
+
+    /**
+     * An id for a line of this deliverable's own. The ref first, since that is
+     * what identifies it; a slug of the title when there is no ref; and a
+     * suffix only if something already answers to that name.
+     */
+    function freeTrackIdFor(task) {
+      // A line is taken only while a deliverable sits on it. An empty line left
+      // behind in the tracks tab is not in the way, and refusing to reuse its
+      // id is how a deliverable ended up back on "D-003-2" instead of "D-003".
+      var taken = function (id) {
+        return state.tasks.some(function (t) { return t !== task && t.trackId === id; });
+      };
+      var base = (task.ref || '').trim() ||
+        (task.title || '').trim().replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) ||
+        'LINE';
+      if (!taken(base)) return base;
+      var n = 2;
+      while (taken(base + '-' + n)) n++;
+      return base + '-' + n;
+    }
+
+    /** A ref no row is using yet, for a deliverable created from the chart. */
+    function nextFreeRef() {
+      var used = {};
+      state.tasks.forEach(function (t) { if (t.ref) used[String(t.ref).toUpperCase()] = true; });
+      var n = state.tasks.length + 1;
+      var pad = function (v) { return (v < 10 ? '00' : v < 100 ? '0' : '') + v; };
+      while (used['D-' + pad(n)]) n++;
+      return 'D-' + pad(n);
     }
 
     function trackOrderOf(trackId) {
       if (!trackId) return null;
       var declared = state.trackIndex[trackId];
       if (declared && typeof declared.order === 'number') return declared.order;
-      // Undeclared tracks sit after the declared ones, spaced by tens.
+      // Same fallback the sheet uses: ten times the position in the plan.
       var pos = state.yTracks.indexOf(trackId);
-      return pos === -1 ? null : (1000 + pos * 10);
+      return pos === -1 ? null : (pos + 1) * TRACK_ORDER_STEP;
     }
 
-    function insertTrackIntoOrder(trackId, index) {
-      if (state.yTracks.indexOf(trackId) !== -1) return;
-      state.yTracks.splice(Math.max(0, Math.min(index, state.yTracks.length)), 0, trackId);
-    }
-
-    function suggestTrackId() {
-      var n = 1;
-      while (state.yTracks.indexOf('TRK-' + n) !== -1 || state.trackIndex['TRK-' + n]) n++;
-      return 'TRK-' + n;
-    }
-
-    function syncTrackToBackend(trackId, fields) {
-      callBackend('upsertTrack', [trackId, fields, state.connectedSheetId],
+    /** Sends the whole line order, so the tracks tab mirrors the chart exactly. */
+    function pushTrackOrder() {
+      var entries = state.yTracks.map(function (id) {
+        var declared = state.trackIndex[id] || {};
+        return {
+          trackId: id,
+          label: declared.label || '',
+          stage: state.trackStageMap[id] || declared.stage || ''
+        };
+      });
+      callBackend('saveTrackOrder', [entries, state.connectedSheetId],
         function () { updateStatus('Connected', 'connected'); },
         function (err) {
-          console.error('upsertTrack failed:', err);
-          showFloatingToast('The track was not saved to the tracks tab.', 'error');
+          console.error('saveTrackOrder failed:', err);
+          showFloatingToast('The line order was not saved to the tracks tab.', 'error');
         });
     }
 
@@ -3860,12 +4025,18 @@
 
     function syncTaskFieldsToBackend(task, form, entry, snapshot) {
       updateStatus('Saving deliverable…', 'syncing');
-      callBackend('updateTaskFields', [task.rowNum, {
-        title: form.title, trackId: form.trackId, stage: form.stage,
-        start: toISO(form.start), end: toISO(form.end), comment: form.comment,
-        unit: form.unit, currency: form.currency === 'EUR' ? 'EUR' : '', amount: form.amount,
-        consumed: form.consumed
-      }, state.connectedSheetId],
+      // Only the fields the caller actually set. A drag sends dates and a line,
+      // not a whole deliverable, and naming the rest anyway would send them as
+      // undefined - safe today only because the wire drops them on the way.
+      var patch = {};
+      var put = function (key, value) { if (value !== undefined) patch[key] = value; };
+      ['title', 'ref', 'trackId', 'stage', 'comment', 'unit', 'amount', 'consumed']
+        .forEach(function (key) { put(key, form[key]); });
+      if (form.start !== undefined) patch.start = toISO(form.start);
+      if (form.end !== undefined) patch.end = toISO(form.end);
+      if (form.currency !== undefined) patch.currency = form.currency === 'EUR' ? 'EUR' : '';
+
+      callBackend('updateTaskFields', [task.rowNum, patch, state.connectedSheetId],
         function () {
           updateStatus('Connected', 'connected');
           showFloatingToast('Deliverable saved', 'success');
@@ -4238,7 +4409,7 @@
       editingTask = task || null;
       var base = task || defaults || {};
 
-      populateTrackPicker(base.trackId);
+      populateTrackPicker(base.trackId, base.ref);
       populateUnitOptions();
 
       $('task-modal-title').innerText = creating ? 'New deliverable' : 'Edit deliverable';
@@ -4254,6 +4425,7 @@
         : 'Freeze this deliverable at its current dates, leaving every other baseline entry untouched.';
 
       $('task-title-input').value = base.title || '';
+      $('task-ref-input').value = base.ref || '';
       $('task-track-input').value = base.trackId || '';
       $('task-stage-input').value = base.stage || '';
       $('task-start-input').value = base.start ? toISO(base.start) : '';
@@ -4266,7 +4438,8 @@
 
       $('task-modal-meta').innerHTML = creating
         ? 'The deliverable is appended to the bottom of the <strong>plan</strong> tab. ' +
-          'Leave the stage blank to inherit it from the track.'
+          'Leave the ref blank and one is generated; leave the line on &ldquo;its own&rdquo; ' +
+          'and it gets a line to itself.'
         : 'Sheet row <strong>' + base.rowNum + '</strong>. ' +
           '&ldquo;Remove from chart&rdquo; blanks the dates only: the row, its title and its ' +
           'amount stay in the sheet and it can be brought back by setting dates again.';
@@ -4276,23 +4449,47 @@
       $('task-title-input').focus();
     }
 
-    /** Offers the existing tracks so a deliverable can be moved without typing. */
-    function populateTrackPicker(current) {
+    /**
+     * Which line the deliverable sits on. A line is a track, but nobody has to
+     * know that: the default is a line of this deliverable's own, and the only
+     * other choice is to share one with deliverables already drawn.
+     */
+    function populateTrackPicker(current, ref) {
       var picker = $('task-track-list');
       if (!picker) return;
-      var options = ['<option value="">— pick an existing track —</option>'];
+      var ownLine = !current || (ref && current === ref);
+      var options = ['<option value=""' + (ownLine ? ' selected' : '') + '>— its own line —</option>'];
       state.yTracks.slice().sort().forEach(function (trackId) {
+        if (ref && trackId === ref) return;          // that IS its own line
+        var n = state.tasks.filter(function (t) { return t.trackId === trackId; }).length;
         options.push('<option value="' + escapeHtml(trackId) + '"' +
-          (trackId === current ? ' selected' : '') + '>' + escapeHtml(trackId) + '</option>');
+          (!ownLine && trackId === current ? ' selected' : '') + '>' +
+          escapeHtml(trackLabelOf(trackId)) + ' (' + n + ')</option>');
       });
       picker.innerHTML = options.join('');
     }
 
-    /** Copies a track picked from the list into the editable track field. */
+    /** Copies the picked line into the hidden track field the form carries. */
     function pickExistingTrack(trackId) {
-      if (!trackId) return;
       var input = $('task-track-input');
-      if (input) input.value = trackId;
+      if (input) input.value = trackId || '';
+    }
+
+    /**
+     * The stage a line belongs to: what the tracks tab declares, else what its
+     * first deliverable says - the same rule the chart draws by.
+     */
+    function stageOfTrack(trackId) {
+      if (!trackId) return '';
+      if (state.trackStageMap[trackId]) return state.trackStageMap[trackId];
+      var first = state.tasks.filter(function (t) { return t.trackId === trackId && t.stage; })[0];
+      return first ? first.stage : '';
+    }
+
+    /** What a line is called on screen: its declared label, else its id. */
+    function trackLabelOf(trackId) {
+      var declared = state.trackIndex[trackId];
+      return (declared && declared.label) ? declared.label : trackId;
     }
 
     function populateUnitOptions() {
@@ -4326,7 +4523,12 @@
     /** Reads and validates the form. Returns null and shows why when invalid. */
     function readTaskModal() {
       var title = $('task-title-input').value.trim();
-      var trackId = $('task-track-input').value.trim();
+      var ref = $('task-ref-input').value.trim();
+      var shareWith = $('task-track-input').value.trim();
+      // No ref typed and none to inherit: generate one, because the ref is
+      // what the chart uses to tell one deliverable's line from another's.
+      if (!ref) ref = (editingTask && editingTask.ref) || nextFreeRef();
+      var trackId = shareWith || ref;
       var stage = $('task-stage-input').value.trim();
       var start = parseDateValue($('task-start-input').value);
       var end = parseDateValue($('task-end-input').value);
@@ -4339,7 +4541,6 @@
       var consumed = rawConsumed === '' ? 0 : Number(rawConsumed);
 
       if (!title) { showTaskModalError('A title is required.'); return null; }
-      if (!trackId) { showTaskModalError('A track is required.'); return null; }
       if (!start || !end) { showTaskModalError('Both dates must be valid.'); return null; }
       if (end < start) { showTaskModalError('The end date cannot precede the start date.'); return null; }
       if (!isFinite(amount) || amount < 0) { showTaskModalError('The amount must be a positive number.'); return null; }
@@ -4347,7 +4548,7 @@
 
       $('task-modal-error').classList.add('hidden');
       return {
-        title: title, trackId: trackId, stage: stage, start: start, end: end,
+        title: title, ref: ref, trackId: trackId, stage: stage, start: start, end: end,
         comment: comment, unit: unit, currency: currency, amount: amount, consumed: consumed
       };
     }
@@ -4364,7 +4565,7 @@
     }
 
     function applyTaskEdit(task, form) {
-      var keys = ['title', 'trackId', 'stage', 'start', 'end', 'comment', 'unit', 'currency', 'amount', 'consumed'];
+      var keys = ['title', 'ref', 'trackId', 'stage', 'start', 'end', 'comment', 'unit', 'currency', 'amount', 'consumed'];
       var before = {};
       keys.forEach(function (k) { before[k] = task[k]; });
 
@@ -4402,7 +4603,7 @@
     function createTaskFromForm(form) {
       updateStatus('Adding deliverable…', 'syncing');
       callBackend('addTask', [{
-        title: form.title, trackId: form.trackId, stage: form.stage,
+        title: form.title, ref: form.ref, trackId: form.trackId, stage: form.stage,
         start: toISO(form.start), end: toISO(form.end), comment: form.comment,
         unit: form.unit, currency: form.currency === 'EUR' ? 'EUR' : '', amount: form.amount,
         consumed: form.consumed
@@ -4417,7 +4618,7 @@
             return;
           }
           var task = {
-            rowNum: rowNum, id: 'task_' + rowNum, trackId: form.trackId, stage: form.stage,
+            rowNum: rowNum, id: 'task_' + rowNum, ref: form.ref, trackId: form.trackId, stage: form.stage,
             unit: form.unit, title: form.title, amount: form.amount, currency: form.currency,
             mh: form.currency === 'EUR' ? 0 : form.amount, consumed: form.consumed,
             start: form.start, end: form.end, comment: form.comment
@@ -5644,6 +5845,7 @@
     window.openTaskModal = openTaskModal;
     window.openNewTaskModal = openNewTaskModal;
     window.pickExistingTrack = pickExistingTrack;
+    window.__getDensityColor = getDensityColor;   // measured by the contrast test
     window.closeTaskModal = closeTaskModal;
     window.saveTaskModal = saveTaskModal;
     window.openTimesheetModal = openTimesheetModal;
