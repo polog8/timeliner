@@ -11,7 +11,7 @@ Le document couvre les deux séries de modifications : la reprise initiale, puis
 retours qui ont suivi (débordement des libellés, rafraîchissement automatique,
 correction du FTE), puis l'édition complète depuis le Gantt et trois fonctionnalités
 d'analyse. Les ajouts de la seconde série sont signalés par **[v2]**, ceux de la
-troisième par **[v3]**.
+troisième par **[v3]**, celles de la quatrième par **[v4]**.
 
 ---
 
@@ -83,6 +83,13 @@ troisième par **[v3]**.
 - **Écritures non validées.** `updateTaskDates`, `updateGateDate` et
   `updateTaskDetails` écrivaient à l'indice de ligne reçu sans contrôle.
   → Le numéro de ligne est validé et la ligne d'en-tête est refusée.
+
+- **[v4] Le double-clic a cessé d'ouvrir l'éditeur dès que le clic simple est devenu
+  sélectionnant.** Repeindre la sélection re-fabriquait toutes les barres, donc
+  l'élément disparaissait entre les deux clics d'un double-clic et le second atterrissait
+  sur une barre neuve. La sélection se contente maintenant de basculer une classe CSS sur
+  place. Trouvé en testant, et c'est aussi ce qui m'a évité de « corriger » un index de
+  baseline qui n'avait rien : l'éditeur ne s'ouvrait simplement pas.
 
 - **[v3] Une barre étroite ne pouvait pas être déplacée.** Sous environ 16 px, les
   deux poignées de redimensionnement occupaient toute la largeur : impossible de
@@ -243,6 +250,73 @@ Ajouts de la seconde série :
   seule plage), `addTask`, `deleteTask` et `updateTaskDatesBatch`. `updateTaskDetails`
   est conservée et devient une façade sur `updateTaskFields`.
 
+### Gestion des tracks **[v4]**
+
+- Nouvel onglet **`tracks`** : identifiant, libellé, ordre, stage. Une track cesse
+  d'être « la chaîne que des lignes du plan ont en commun » pour devenir un objet
+  avec sa propre identité et sa propre position.
+- **L'ordre des lignes du graphique vient de cet onglet.** Les valeurs sont espacées
+  de dix, ce qui permet d'en intercaler une entre deux sans renuméroter quoi que ce
+  soit — et c'est précisément ce qui permet à la baseline de continuer à désigner les
+  mêmes tracks qu'au moment de sa capture.
+- **Insertion au glisser-déposer** : lâcher une barre sur la couture entre deux lignes
+  crée une track à cet endroit (ordre = milieu des deux voisines) et y place le
+  livrable. Un repère pointillé apparaît pendant le glissement.
+- Une track déclarée mais sans livrable n'est pas dessinée ; une track utilisée par le
+  plan mais absente de l'onglet est dessinée après les autres. Supprimer l'onglet
+  ramène au comportement précédent.
+
+### Déplacement groupé **[v4]**
+
+- **Multi-sélection** : clic pour sélectionner, Ctrl/Cmd+clic pour ajouter ou retirer,
+  Maj+clic pour étendre sur une plage, `Ctrl+A` pour tout prendre, `Échap` pour vider.
+- Glisser n'importe quelle barre sélectionnée **décale tout le bloc du même nombre de
+  jours**, en conservant les écarts internes, en **une seule écriture groupée** et une
+  seule annulation. Seule la barre réellement saisie peut changer de track, pour que le
+  bloc garde sa forme.
+
+### Charge consommée **[v4]**
+
+- Nouvelle colonne **`Consumed`** dans l'onglet plan : le cumul des heures réellement
+  passées sur chaque livrable.
+- La barre se **remplit proportionnellement au plan** ; au-delà de 100 % le remplissage
+  passe au rouge sombre. L'infobulle chiffre le pourcentage.
+- Boîte de **pointage** (bouton ⏱ Book ou touche `B`) : liste les livrables en cours ou
+  terminés, signale ceux qui sont finis sans être soldés, et permet de tout confirmer
+  d'un coup. Seules les lignes modifiées sont écrites, et un refus de la feuille annule
+  la saisie à l'écran.
+
+### Baseline incrémentale **[v4]**
+
+- Un bouton **« Add to baseline »** dans l'éditeur fige **ce seul livrable** à ses dates
+  du jour. Les entrées déjà capturées ne bougent pas.
+- C'était le point important : recapturer toute la baseline adopterait silencieusement
+  tous les glissements survenus depuis, ce qui est l'inverse de ce à quoi sert une
+  référence. Un livrable créé en cours de route rejoint donc l'engagement à ses propres
+  conditions.
+- Le bouton indique « Already in baseline » et se désactive pour un livrable déjà figé.
+
+### Page globale, lecture seule **[v4]**
+
+- Nouvelle page **`portfolio.html`**, servie par le même projet Apps Script sous
+  `?page=portfolio`, accessible depuis le menu Affichage du planificateur.
+- **Registre de plans** partagé (stocké dans les propriétés du script, donc commun à
+  tous ceux qui ouvrent l'application) : une ligne par plan de dev, avec sa feuille, sa
+  **personne** et son **sujet**.
+- **Arborescence sujet → personne → stages → tracks**, chaque niveau repliable, avec
+  ses totaux (heures, FTE-an, budget, pourcentage pointé, nombre de livrables).
+  Plusieurs personnes peuvent travailler sous le même sujet.
+- **Vue compacte** au choix : les lignes passent de 26 à 14 px et les libellés
+  disparaissent, pour tenir plusieurs projets sur un écran.
+- Bandeau de synthèse (plans, personnes, livrables, effort, pointé, pic de charge),
+  recherche transverse, bande trimestrielle, repère « aujourd'hui », gates.
+- **Rien n'y est éditable**, sauf le registre lui-même. Un plan illisible — renommé,
+  déplacé, ou simplement pas partagé avec le lecteur — affiche son erreur à sa place
+  dans l'arbre au lieu de faire tomber la page.
+- Note de méthode : le pic de charge y est sommé **tous plans confondus**, ce qui est
+  légitime parce que la page répond à « combien de travail est engagé », pas à « ai-je
+  les gens » — cette question reste par unité, dans la vue Capacity de chaque plan.
+
 ### Capacité et surcharge **[v3]**
 
 - Nouvel onglet optionnel **`capacity`** : l'effectif réel de chaque unité, exprimé
@@ -343,6 +417,21 @@ Ce qui a été testé :
   la capacité (lignes invalides écartées, intervalles cumulés), capture et relecture
   de la référence, et non-contamination de la référence par les modifications
   ultérieures.
+- **[v4] 29 tests backend supplémentaires** : lecture et écriture du consommé (y compris
+  les décimales à la française), onglet `tracks` imposant l'ordre, track déclarée mais
+  vide, track utilisée mais non déclarée, insertion par ordre intercalé, stage déclaré
+  primant sur celui du premier livrable, baseline incrémentale n'adoptant pas les
+  glissements, refus d'y ajouter une ligne sans dates, registre de plans, agrégation du
+  portefeuille, et plan illisible rapporté sans faire tomber la page.
+- **[v4] Tests navigateur** : jauge de consommé, multi-sélection et déplacement groupé en
+  une écriture, insertion de track sur la couture avec son ordre intercalé, baseline
+  livrable par livrable, boîte de pointage ; et pour la page globale l'arborescence
+  complète, les totaux par niveau, le repli, la vue compacte mesurée, la recherche
+  transverse et l'édition du registre.
+- **[v4]** Mon simulacre faisait encore renvoyer le même classeur à `openById` quel que
+  soit l'identifiant : un plan volontairement illisible passait donc pour lisible. Corrigé
+  — c'est la deuxième fois qu'une infidélité du simulacre masque un cas d'erreur, et je
+  l'ai cherchée parce que le test réussissait alors qu'il aurait dû échouer.
 - **[v3] Test bout en bout** : la vraie interface branchée sur le vrai `code.gs`
   au-dessus d'un simulacre de feuille, pour quatre formes de feuille (track
   renseignée, track vide avec référence, track explicite sans en-tête reconnu,

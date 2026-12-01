@@ -24,8 +24,12 @@ var SHEET_NAMES = {
   GATES_HC: 'gates-hc',
   MG_HC: 'mg-hc',
   CAPACITY: 'capacity',
-  BASELINE: 'baseline'
+  BASELINE: 'baseline',
+  TRACKS: 'tracks'
 };
+
+/** Script-wide key holding the portfolio registry (see getPortfolioPlans). */
+var PORTFOLIO_PROPERTY = 'timeliner.portfolio.plans';
 
 /** Gate tabs, in render order, with the type/flag the UI expects. */
 var GATE_SOURCES = [
@@ -45,7 +49,8 @@ var PLAN_DEFAULT_COLS = {
   end: 6,
   comment: 7,
   currency: 10,
-  unit: 11
+  unit: 11,
+  consumed: 12
 };
 
 /**
@@ -67,7 +72,8 @@ var COLUMN_ALIASES = {
   end: ['end', 'end date', 'fin', 'date fin', 'finish'],
   comment: ['comment', 'comments', 'commentaire', 'note', 'notes', 'remark'],
   currency: ['currency', 'moneda', 'curr', 'devise', 'unite monetaire'],
-  unit: ['unit', 'unidad', 'unite', 'unité', 'dept', 'department', 'departement', 'département', 'service', 'equipe', 'équipe', 'team']
+  unit: ['unit', 'unidad', 'unite', 'unité', 'dept', 'department', 'departement', 'département', 'service', 'equipe', 'équipe', 'team'],
+  consumed: ['consumed', 'spent', 'actual', 'consomme', 'consommé', 'realise', 'réalisé', 'passe', 'passé', 'done']
 };
 
 var MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -79,6 +85,13 @@ var SHEETS_EPOCH_UTC = Date.UTC(1899, 11, 30);
 /* ------------------------------------------------------------------ */
 
 function doGet(e) {
+  var page = (e && e.parameter && e.parameter.page) || '';
+  if (String(page).toLowerCase() === 'portfolio') {
+    return createPageOutput_(['portfolio', 'Portfolio', 'PORTFOLIO'])
+      .setTitle('Development Plans Portfolio')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1.0')
+      .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  }
   return createIndexOutput_()
     .setTitle('Deliverables Gantt Planner')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1.0')
@@ -91,7 +104,11 @@ function doGet(e) {
  * each spelling instead of hard-failing on one.
  */
 function createIndexOutput_() {
-  var candidates = ['index', 'Index', 'INDEX'];
+  return createPageOutput_(['index', 'Index', 'INDEX']);
+}
+
+/** Tries each spelling, because createHtmlOutputFromFile is case sensitive. */
+function createPageOutput_(candidates) {
   var lastErr = null;
   for (var i = 0; i < candidates.length; i++) {
     try {
@@ -100,8 +117,17 @@ function createIndexOutput_() {
       lastErr = err;
     }
   }
-  throw new Error('HTML file "index" not found in this Apps Script project. ' +
+  throw new Error('HTML file "' + candidates[0] + '" not found in this Apps Script project. ' +
     (lastErr ? String(lastErr) : ''));
+}
+
+/** URL of this web app, so one page can link to the other. */
+function getWebAppUrl() {
+  try {
+    return ScriptApp.getService().getUrl() || '';
+  } catch (err) {
+    return '';
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -211,6 +237,7 @@ function getPlannerData(sheetIdOrUrl) {
     trackStageMap: {},
     capacity: readCapacity_(ss),
     baseline: readBaseline_(ss),
+    tracks: readTracks_(ss),
     skippedRows: 0,
     sheetName: ss.getName(),
     sheetId: ss.getId()
@@ -282,16 +309,35 @@ function getPlannerData(sheetIdOrUrl) {
       amount: numAmount,
       currency: isEuro ? 'EUR' : 'MH',
       mh: isEuro ? 0 : numAmount,
+      consumed: toNumber_(pick_(row, cols.consumed)),
       start: formatDateISO(startDate),
       end: formatDateISO(endDate),
       comment: cleanString_(pick_(row, cols.comment))
     });
   });
 
+  // A declared track carries the stage its tab states, which beats whatever
+  // the first deliverable happened to say.
+  var declaredTracks = readTracks_(ss);
+  declaredTracks.forEach(function (t) {
+    if (t.stage !== '') trackStageMap[t.trackId] = t.stage;
+  });
+
   // Normalise every task of a track onto that track's stage.
   tasks.forEach(function (task) {
     if (trackStageMap[task.trackId]) task.stage = trackStageMap[task.trackId];
   });
+
+  // Declared order first, then anything the plan uses but the tab never
+  // mentioned, so adding a track to the tab is enough to place it.
+  var ordered = [];
+  declaredTracks.forEach(function (t) {
+    if (yRows.indexOf(t.trackId) !== -1 && ordered.indexOf(t.trackId) === -1) ordered.push(t.trackId);
+  });
+  yRows.forEach(function (id) {
+    if (ordered.indexOf(id) === -1) ordered.push(id);
+  });
+  yRows = ordered;
 
   units.sort(function (a, b) {
     if (a === 'Unassigned') return 1;
@@ -308,10 +354,109 @@ function getPlannerData(sheetIdOrUrl) {
     trackStageMap: trackStageMap,
     capacity: readCapacity_(ss),
     baseline: readBaseline_(ss),
+    tracks: readTracks_(ss),
     skippedRows: skippedRows,
     sheetName: ss.getName(),
     sheetId: ss.getId()
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Tracks                                                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Reads the optional `tracks` tab, which turns a track from "whatever string
+ * the plan rows happen to share" into an object with its own identity, label
+ * and position. That is what lets a track be inserted between two others, or
+ * renamed, without touching a single deliverable - and what gives the
+ * baseline something stable to hang on to.
+ *
+ * Row 1 is a header; A = track id, B = label, C = order, D = stage.
+ */
+function readTracks_(ss) {
+  var sheet = ss.getSheetByName(SHEET_NAMES.TRACKS);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  var values = readBlock_(sheet, 2, 1, sheet.getLastRow() - 1, 4);
+  var out = [];
+  var seen = {};
+  values.forEach(function (row, index) {
+    var id = cleanString_(row[0]);
+    if (id === '' || seen[id]) return;
+    seen[id] = true;
+    var rawOrder = row[2];
+    out.push({
+      rowNum: index + 2,
+      trackId: id,
+      label: cleanString_(row[1]),
+      order: isBlankOrNA_(rawOrder) ? null : toNumber_(rawOrder),
+      stage: cleanString_(row[3])
+    });
+  });
+  // Rows without an order keep their sheet position, after the ordered ones.
+  var maxOrder = out.reduce(function (acc, t) {
+    return t.order === null ? acc : Math.max(acc, t.order);
+  }, 0);
+  out.forEach(function (t, i) {
+    if (t.order === null) t.order = maxOrder + i + 1;
+  });
+  out.sort(function (a, b) { return a.order - b.order; });
+  return out;
+}
+
+/**
+ * Creates or updates one track. `fields` may carry label, order and stage;
+ * anything absent is left as it was. Returns the row it landed on.
+ */
+function upsertTrack(trackId, fields, sheetIdOrUrl) {
+  var id = cleanString_(trackId);
+  if (id === '') throw new Error('A track needs an identifier.');
+  var ss = getSpreadsheet(sheetIdOrUrl);
+  var sheet = ss.getSheetByName(SHEET_NAMES.TRACKS);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_NAMES.TRACKS);
+    sheet.getRange(1, 1, 1, 4).setValues([['Track', 'Label', 'Order', 'Stage']]);
+  }
+  if (sheet.getMaxColumns() < 4) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), 4 - sheet.getMaxColumns());
+  }
+
+  var patch = fields || {};
+  var existing = readTracks_(ss).filter(function (t) { return t.trackId === id; })[0];
+  var row;
+  if (existing) {
+    row = existing.rowNum;
+  } else {
+    row = Math.max(2, sheet.getLastRow() + 1);
+    if (row > sheet.getMaxRows()) {
+      sheet.insertRowsAfter(sheet.getMaxRows(), row - sheet.getMaxRows());
+    }
+    sheet.getRange(row, 1, 1, 4).setValues([[id, '', '', '']]);
+  }
+
+  var current = sheet.getRange(row, 1, 1, 4).getValues()[0];
+  current[0] = id;
+  if (patch.label !== undefined && patch.label !== null) current[1] = patch.label;
+  if (patch.order !== undefined && patch.order !== null) current[2] = toNumber_(patch.order);
+  if (patch.stage !== undefined && patch.stage !== null) current[3] = patch.stage;
+  sheet.getRange(row, 1, 1, 4).setValues([current]);
+
+  SpreadsheetApp.flush();
+  return { success: true, rowNum: row, trackId: id };
+}
+
+/**
+ * Writes a whole ordering at once, used when tracks are reordered in the
+ * chart. `entries` is [{trackId, order, label, stage}].
+ */
+function saveTrackOrder(entries, sheetIdOrUrl) {
+  var list = entries || [];
+  if (!list.length) return { success: true, count: 0 };
+  var ss = getSpreadsheet(sheetIdOrUrl);
+  list.forEach(function (entry) {
+    upsertTrack(entry.trackId, { order: entry.order, label: entry.label, stage: entry.stage }, sheetIdOrUrl);
+  });
+  return { success: true, count: list.length };
 }
 
 /* ------------------------------------------------------------------ */
@@ -429,6 +574,71 @@ function saveBaseline(sheetIdOrUrl) {
   }
   SpreadsheetApp.flush();
   return { success: true, count: rows.length, capturedAt: formatDateISO(stamp) };
+}
+
+/**
+ * Adds rows to the baseline without touching the entries already there.
+ *
+ * This is what lets a deliverable created mid-flight join the commitment from
+ * today, while everything captured earlier keeps the dates it was committed
+ * to - re-capturing the whole plan would quietly adopt every slip that has
+ * happened since, which is the opposite of what a baseline is for.
+ */
+function addToBaseline(rowNums, sheetIdOrUrl) {
+  var wanted = (rowNums || []).map(function (n) { return Math.round(toNumber_(n)); })
+                              .filter(function (n) { return n >= 2; });
+  if (!wanted.length) return { success: true, added: 0 };
+
+  var ss = getSpreadsheet(sheetIdOrUrl);
+  var planSheet = requirePlanSheet_(ss);
+  var cols = resolvePlanColumns_(planSheet);
+  var sheet = ss.getSheetByName(SHEET_NAMES.BASELINE);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_NAMES.BASELINE);
+    sheet.getRange(1, 1, 1, 7).setValues([['Plan row', 'Track', 'Title', 'Start', 'End', 'Amount', 'Captured at']]);
+  }
+
+  var already = {};
+  readBaseline_(ss).items.forEach(function (b) { already[b.rowNum] = true; });
+
+  var stamp = atMidnight_(new Date());
+  var rows = [];
+  wanted.forEach(function (rowNum) {
+    if (already[rowNum]) return;
+    if (rowNum > planSheet.getMaxRows()) return;
+    var width = 1;
+    for (var key in cols) {
+      if (cols.hasOwnProperty(key)) width = Math.max(width, cols[key] + 1);
+    }
+    var row = readBlock_(planSheet, rowNum, 1, 1, width)[0];
+    if (!row) return;
+    var start = parseDateVal(pick_(row, cols.start));
+    var end = parseDateVal(pick_(row, cols.end));
+    if (!start || !end) return;
+    if (end.getTime() < start.getTime()) { var sw = start; start = end; end = sw; }
+    rows.push([
+      rowNum,
+      cleanString_(pick_(row, cols.trackId) || pick_(row, cols.ref)),
+      cleanString_(pick_(row, cols.title)),
+      start,
+      end,
+      toNumber_(pick_(row, cols.amount)),
+      stamp
+    ]);
+  });
+
+  if (!rows.length) return { success: true, added: 0 };
+
+  var firstFree = Math.max(2, sheet.getLastRow() + 1);
+  if (firstFree + rows.length - 1 > sheet.getMaxRows()) {
+    sheet.insertRowsAfter(sheet.getMaxRows(), firstFree + rows.length - 1 - sheet.getMaxRows());
+  }
+  sheet.getRange(firstFree, 1, rows.length, 7).setValues(rows);
+  sheet.getRange(firstFree, 4, rows.length, 2).setNumberFormat('yyyy-mm-dd');
+  sheet.getRange(firstFree, 7, rows.length, 1).setNumberFormat('yyyy-mm-dd');
+
+  SpreadsheetApp.flush();
+  return { success: true, added: rows.length, capturedAt: formatDateISO(stamp) };
 }
 
 /** Removes the baseline so the chart stops drawing drift. */
@@ -778,6 +988,87 @@ function requirePlanRow_(planSheet, rowNum) {
 function coerceDateForCell_(value) {
   var parsed = parseDateVal(value);
   return parsed ? parsed : value;
+}
+
+/* ------------------------------------------------------------------ */
+/* Portfolio: several development plans at once                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The registry of plans the portfolio page aggregates, kept in script
+ * properties so it is shared by everyone opening the web app rather than
+ * living in one person's browser. Each entry is {id, url, person, subject}.
+ */
+function getPortfolioPlans() {
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(PORTFOLIO_PROPERTY);
+    if (!raw) return [];
+    var parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (err) {
+    return [];
+  }
+}
+
+function savePortfolioPlans(plans) {
+  var list = (plans || []).filter(function (p) {
+    return p && cleanString_(p.url) !== '';
+  }).map(function (p, i) {
+    return {
+      id: cleanString_(p.id) || ('plan_' + (i + 1) + '_' + new Date().getTime()),
+      url: cleanString_(p.url),
+      person: cleanString_(p.person),
+      subject: cleanString_(p.subject)
+    };
+  });
+  PropertiesService.getScriptProperties().setProperty(PORTFOLIO_PROPERTY, JSON.stringify(list));
+  return { success: true, plans: list };
+}
+
+/**
+ * Reads every registered plan and returns them side by side for the portfolio
+ * view. A plan that cannot be opened - renamed, moved, or simply not shared
+ * with whoever is looking - comes back with its error rather than sinking the
+ * whole page, because a portfolio is most useful when one plan is broken.
+ */
+function getPortfolioData(plansOverride) {
+  var plans = (plansOverride && plansOverride.length) ? plansOverride : getPortfolioPlans();
+  var out = [];
+
+  plans.forEach(function (entry) {
+    var record = {
+      id: cleanString_(entry.id),
+      url: cleanString_(entry.url),
+      person: cleanString_(entry.person) || 'Unassigned',
+      subject: cleanString_(entry.subject) || 'Unsorted',
+      ok: false,
+      error: '',
+      sheetName: '',
+      tasks: [],
+      gates: [],
+      stages: [],
+      units: [],
+      yRows: [],
+      tracks: []
+    };
+    try {
+      var data = getPlannerData(record.url);
+      record.ok = true;
+      record.sheetName = data.sheetName;
+      record.tasks = data.tasks;
+      record.gates = data.gates;
+      record.stages = data.stages;
+      record.units = data.units;
+      record.yRows = data.yRows;
+      record.tracks = data.tracks;
+      record.skippedRows = data.skippedRows;
+    } catch (err) {
+      record.error = (err && err.message) ? err.message : String(err);
+    }
+    out.push(record);
+  });
+
+  return { plans: out, readAt: formatDateISO(new Date()) };
 }
 
 /* ------------------------------------------------------------------ */

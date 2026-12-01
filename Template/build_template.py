@@ -41,32 +41,32 @@ UNITS = ["Program", "Systems", "Mechanical", "Electronics", "Software", "Quality
 D = dt.date
 # Ref, Title, Track, Stage, Amount, Start, End, Comment, Owner, Status, Currency, Unit
 PLAN = [
-    ("D-001", "Market & customer requirements",      "TRK-01", STAGES[0],    320, D(2026,1,5),  D(2026,2,27),  "Voice-of-customer workshops",              "A. Martin", "Done",        "",    "Program"),
-    ("D-002", "System requirements specification",   "TRK-01", "",           480, D(2026,3,2),  D(2026,4,30),  "Stage left blank: inherited from D-001",   "A. Martin", "In progress", "",    "Systems"),
-    ("D-003", "Feasibility & concept trade-off",     "TRK-02", STAGES[0],    260, D(2026,1,12), D(2026,3,13),  "Three concepts compared",                  "L. Dubois", "Done",        "",    "Systems"),
-    ("D-004", "Regulatory & homologation study",     "TRK-03", STAGES[0],  18000, D(2026,2,2),  D(2026,3,31),  "External consultancy, fixed price",        "C. Nguyen", "Done",        "EUR", "Quality"),
-    ("D-005", "Mechanical architecture & CAD",       "TRK-04", STAGES[1],    960, D(2026,4,6),  D(2026,7,31),  "",                                         "P. Roy",    "In progress", "",    "Mechanical"),
-    ("D-006", "Detailed mechanical drawings",        "TRK-04", "",           640, D(2026,8,3),  D(2026,10,30), "Follows D-005 on the same track",          "P. Roy",    "Not started", "",    "Mechanical"),
-    ("D-007", "Electronics board design",            "TRK-05", STAGES[1],    720, D(2026,4,6),  D(2026,8,28),  "Two board revisions planned",              "S. Keller", "In progress", "",    "Electronics"),
-    ("D-008", "Prototype PCB manufacturing",         "TRK-05", "",         45000, D(2026,9,1),  D(2026,10,16), "Supplier quote Q-2291",                    "S. Keller", "Not started", "EUR", "Purchasing"),
-    ("D-009", "Embedded firmware v1",                "TRK-06", STAGES[1],    880, D(2026,5,4),  D(2026,9,30),  "",                                         "M. Okafor", "In progress", "",    "Software"),
-    ("D-010", "Diagnostics & test software",         "TRK-07", STAGES[1],    400, D(2026,6,1),  D(2026,9,30),  "",                                         "M. Okafor", "Not started", "",    "Software"),
-    ("D-011", "Design review documentation pack",    "TRK-08", STAGES[1],      0, D(2026,7,1),  D(2026,7,31),  "Zero effort: hidden until the 0-Mh toggle","C. Nguyen", "Not started", "",    "Quality"),
-    ("D-012", "Tooling specification",               "TRK-09", STAGES[2],    300, D(2026,10,1), D(2026,12,18), "",                                         "P. Roy",    "Not started", "",    "Mechanical"),
-    ("D-013", "Injection tooling purchase",          "TRK-09", "",        128000, D(2027,1,4),  D(2027,4,30),  "Long-lead item",                           "J. Silva",  "Not started", "EUR", "Purchasing"),
-    ("D-014", "Assembly line concept",               "TRK-10", STAGES[2],    540, D(2026,11,2), D(2027,2,26),  "",                                         "J. Silva",  "Not started", "",    "Mechanical"),
-    ("D-015", "Supplier qualification",              "TRK-11", STAGES[2],    380, D(2026,11,2), D(2027,3,31),  "Six suppliers in scope",                   "J. Silva",  "Not started", "",    "Purchasing"),
-    ("D-016", "Firmware v2 - production intent",     "TRK-12", STAGES[2],    520, D(2026,11,2), D(2027,3,31),  "",                                         "M. Okafor", "Not started", "",    "Software"),
-    ("D-017", "Environmental & EMC test campaign",   "TRK-13", STAGES[3],    620, D(2027,3,1),  D(2027,6,30),  "",                                         "C. Nguyen", "Not started", "",    "Quality"),
-    ("D-018", "External EMC laboratory",             "TRK-14", STAGES[3],  34000, D(2027,4,1),  D(2027,5,31),  "Accredited lab, fixed price",              "C. Nguyen", "Not started", "EUR", "Quality"),
-    ("D-019", "Durability & life testing",           "TRK-13", "",           480, D(2027,7,1),  D(2027,9,30),  "Follows D-017 on the same track",          "C. Nguyen", "Not started", "",    "Quality"),
-    ("D-020", "Software validation & release",       "TRK-15", STAGES[3],    460, D(2027,4,1),  D(2027,7,30),  "",                                         "M. Okafor", "Not started", "",    "Software"),
-    ("D-021", "Safety case & certification file",    "TRK-16", STAGES[3],    340, D(2027,5,3),  D(2027,8,31),  "",                                         "L. Dubois", "Not started", "",    "Systems"),
-    ("D-022", "Pilot run & process capability",      "TRK-17", STAGES[4],    700, D(2027,9,1),  D(2027,11,30), "200 units built",                          "J. Silva",  "Not started", "",    "Mechanical"),
-    ("D-023", "Production ramp-up support",          "TRK-18", STAGES[4],    520, D(2027,10,1), D(2027,12,31), "",                                         "J. Silva",  "Not started", "",    "Program"),
-    ("D-024", "Project closure & lessons learned",   "TRK-17", "",           120, D(2027,12,1), D(2027,12,23), "Follows D-022 on the same track",          "A. Martin", "Not started", "",    "Program"),
-    ("D-025", "Spare parts catalogue",               "TRK-19", STAGES[4],      0, D(2027,11,1), D(2027,12,15), "Zero-effort deliverable",                  "J. Silva",  "Not started", "",    "Purchasing"),
-    ("D-026", "Post-launch marketing kit",           "TRK-20", STAGES[4],    150, "N/A",        "N/A",         "Dates not fixed: ignored until both are set","A. Martin","Not started", "",    "Program"),
+    ("D-001", "Market & customer requirements",      "TRK-01", STAGES[0],    320, D(2026,1,5),  D(2026,2,27),  "Voice-of-customer workshops",              "A. Martin", "Done",        "",    "Program",    320),
+    ("D-002", "System requirements specification",   "TRK-01", "",           480, D(2026,3,2),  D(2026,4,30),  "Stage left blank: inherited from D-001",   "A. Martin", "In progress", "",    "Systems",    290),
+    ("D-003", "Feasibility & concept trade-off",     "TRK-02", STAGES[0],    260, D(2026,1,12), D(2026,3,13),  "Three concepts compared",                  "L. Dubois", "Done",        "",    "Systems",    275),
+    ("D-004", "Regulatory & homologation study",     "TRK-03", STAGES[0],  18000, D(2026,2,2),  D(2026,3,31),  "External consultancy, fixed price",        "C. Nguyen", "Done",        "EUR", "Quality",      0),
+    ("D-005", "Mechanical architecture & CAD",       "TRK-04", STAGES[1],    960, D(2026,4,6),  D(2026,7,31),  "",                                         "P. Roy",    "In progress", "",    "Mechanical", 540),
+    ("D-006", "Detailed mechanical drawings",        "TRK-04", "",           640, D(2026,8,3),  D(2026,10,30), "Follows D-005 on the same track",          "P. Roy",    "Not started", "",    "Mechanical", 0),
+    ("D-007", "Electronics board design",            "TRK-05", STAGES[1],    720, D(2026,4,6),  D(2026,8,28),  "Two board revisions planned",              "S. Keller", "In progress", "",    "Electronics",430),
+    ("D-008", "Prototype PCB manufacturing",         "TRK-05", "",         45000, D(2026,9,1),  D(2026,10,16), "Supplier quote Q-2291",                    "S. Keller", "Not started", "EUR", "Purchasing", 0),
+    ("D-009", "Embedded firmware v1",                "TRK-06", STAGES[1],    880, D(2026,5,4),  D(2026,9,30),  "",                                         "M. Okafor", "In progress", "",    "Software",   610),
+    ("D-010", "Diagnostics & test software",         "TRK-07", STAGES[1],    400, D(2026,6,1),  D(2026,9,30),  "",                                         "M. Okafor", "Not started", "",    "Software", 0),
+    ("D-011", "Design review documentation pack",    "TRK-08", STAGES[1],      0, D(2026,7,1),  D(2026,7,31),  "Zero effort: hidden until the 0-Mh toggle","C. Nguyen", "Not started", "",    "Quality", 0),
+    ("D-012", "Tooling specification",               "TRK-09", STAGES[2],    300, D(2026,10,1), D(2026,12,18), "",                                         "P. Roy",    "Not started", "",    "Mechanical", 0),
+    ("D-013", "Injection tooling purchase",          "TRK-09", "",        128000, D(2027,1,4),  D(2027,4,30),  "Long-lead item",                           "J. Silva",  "Not started", "EUR", "Purchasing", 0),
+    ("D-014", "Assembly line concept",               "TRK-10", STAGES[2],    540, D(2026,11,2), D(2027,2,26),  "",                                         "J. Silva",  "Not started", "",    "Mechanical", 0),
+    ("D-015", "Supplier qualification",              "TRK-11", STAGES[2],    380, D(2026,11,2), D(2027,3,31),  "Six suppliers in scope",                   "J. Silva",  "Not started", "",    "Purchasing", 0),
+    ("D-016", "Firmware v2 - production intent",     "TRK-12", STAGES[2],    520, D(2026,11,2), D(2027,3,31),  "",                                         "M. Okafor", "Not started", "",    "Software", 0),
+    ("D-017", "Environmental & EMC test campaign",   "TRK-13", STAGES[3],    620, D(2027,3,1),  D(2027,6,30),  "",                                         "C. Nguyen", "Not started", "",    "Quality", 0),
+    ("D-018", "External EMC laboratory",             "TRK-14", STAGES[3],  34000, D(2027,4,1),  D(2027,5,31),  "Accredited lab, fixed price",              "C. Nguyen", "Not started", "EUR", "Quality", 0),
+    ("D-019", "Durability & life testing",           "TRK-13", "",           480, D(2027,7,1),  D(2027,9,30),  "Follows D-017 on the same track",          "C. Nguyen", "Not started", "",    "Quality", 0),
+    ("D-020", "Software validation & release",       "TRK-15", STAGES[3],    460, D(2027,4,1),  D(2027,7,30),  "",                                         "M. Okafor", "Not started", "",    "Software", 0),
+    ("D-021", "Safety case & certification file",    "TRK-16", STAGES[3],    340, D(2027,5,3),  D(2027,8,31),  "",                                         "L. Dubois", "Not started", "",    "Systems", 0),
+    ("D-022", "Pilot run & process capability",      "TRK-17", STAGES[4],    700, D(2027,9,1),  D(2027,11,30), "200 units built",                          "J. Silva",  "Not started", "",    "Mechanical", 0),
+    ("D-023", "Production ramp-up support",          "TRK-18", STAGES[4],    520, D(2027,10,1), D(2027,12,31), "",                                         "J. Silva",  "Not started", "",    "Program", 0),
+    ("D-024", "Project closure & lessons learned",   "TRK-17", "",           120, D(2027,12,1), D(2027,12,23), "Follows D-022 on the same track",          "A. Martin", "Not started", "",    "Program", 0),
+    ("D-025", "Spare parts catalogue",               "TRK-19", STAGES[4],      0, D(2027,11,1), D(2027,12,15), "Zero-effort deliverable",                  "J. Silva",  "Not started", "",    "Purchasing", 0),
+    ("D-026", "Post-launch marketing kit",           "TRK-20", STAGES[4],    150, "N/A",        "N/A",         "Dates not fixed: ignored until both are set","A. Martin","Not started", "",    "Program", 0),
 ]
 
 # Unit, from, to, FTE. Rows for one unit add up, so a reinforcement is one
@@ -164,6 +164,7 @@ tabs = [
     ("gates-system", "Yes, row 1", "A = gate name, B = date, from row 2. Drawn as a red dashed line."),
     ("gates-hc", "Yes, row 1", "Same shape. Drawn as a purple dashed line with an H/C badge."),
     ("mg-hc", "Yes, row 1", "Same shape. Drawn as an orange dotted line with an H/C badge."),
+    ("tracks", "Yes, row 1", "OPTIONAL. A = track id, B = label, C = order, D = stage. Decides the top-to-bottom order of the chart rows and lets a track be inserted between two others."),
     ("capacity", "Yes, row 1", "OPTIONAL. A = unit, B = from, C = to, D = FTE. How many people a unit has over a period; rows for one unit add up. Drives the over-capacity warnings and the Capacity view."),
     ("baseline", "Written by the tool", "OPTIONAL. Filled in when you press \u201cCapture baseline\u201d. Freezes the plan so the Drift view can show what moved since."),
 ]
@@ -201,6 +202,7 @@ cols = [
     ("J", "Status", "Free column, IGNORED by the planner. Yours to use."),
     ("K", "Currency", "EUR (or euro / the euro sign) marks a monetary item, drawn in green and totalled separately. Anything else, including blank, means man-hours."),
     ("L", "Unit", "Department or team. Drives the filter chips and the per-unit colour. Blank becomes \"Unassigned\"."),
+    ("M", "Consumed", "Hours actually booked against the deliverable since it started, cumulative. Fills the bar in proportion to the plan. Leave blank or 0 when nothing has been booked."),
 ]
 for letter, hdr, desc in cols:
     put(f"B{r}", letter, bold=True)
@@ -294,8 +296,8 @@ readme.merge_cells(start_row=r, start_column=2, end_row=r, end_column=6)
 
 # ------------------------------------------------------------------ plan ---
 plan = wb.create_sheet("plan")
-headers = ["Ref", "Title", "Track", "Stage", "Amount", "Start", "End", "Comment", "Owner", "Status", "Currency", "Unit"]
-widths  = [10, 40, 11, 34, 11, 12, 12, 42, 12, 13, 11, 14]
+headers = ["Ref", "Title", "Track", "Stage", "Amount", "Start", "End", "Comment", "Owner", "Status", "Currency", "Unit", "Consumed"]
+widths  = [10, 40, 11, 34, 11, 12, 12, 42, 12, 13, 11, 14, 12]
 for i, (h, w) in enumerate(zip(headers, widths), start=1):
     plan.cell(row=1, column=i, value=h)
     plan.column_dimensions[get_column_letter(i)].width = w
@@ -428,6 +430,48 @@ for tab, entries in GATES.items():
     n.font = Font(name=FONT, size=10, italic=True, color=MUTED)
     n.alignment = Alignment(vertical="top", wrap_text=True)
     ws.merge_cells(start_row=2, start_column=4, end_row=5, end_column=4)
+
+# ------------------------------------------------------------------ tracks ---
+# Declared in the order they should appear, spaced by ten so a track can be
+# inserted between two without renumbering anything.
+tracks_ws = wb.create_sheet("tracks")
+for i, (h, w) in enumerate(zip(["Track", "Label", "Order", "Stage"], [12, 34, 9, 34]), start=1):
+    tracks_ws.cell(row=1, column=i, value=h)
+    tracks_ws.column_dimensions[get_column_letter(i)].width = w
+tracks_ws.column_dimensions["F"].width = 70
+style_header(tracks_ws, 1, 4)
+tracks_ws.freeze_panes = "A2"
+
+_track_order = []
+for row in PLAN:
+    tid = row[2]
+    if tid and tid not in _track_order:
+        _track_order.append(tid)
+for ri, tid in enumerate(_track_order, start=2):
+    for ci, value in enumerate((tid, "", (ri - 1) * 10, ""), start=1):
+        cell = tracks_ws.cell(row=ri, column=ci, value=value)
+        cell.font = Font(name=FONT, size=10, color=INK)
+        cell.border = BOX
+        cell.fill = PatternFill("solid", fgColor=INPUT_BG)
+        if ci == 3:
+            cell.alignment = Alignment(horizontal="right")
+for ri in range(2 + len(_track_order), 2 + len(_track_order) + 10):
+    for ci in range(1, 5):
+        cell = tracks_ws.cell(row=ri, column=ci)
+        cell.border = BOX
+        cell.fill = PatternFill("solid", fgColor=INPUT_BG)
+        cell.font = Font(name=FONT, size=10)
+tracks_note = tracks_ws.cell(row=2, column=6,
+    value="OPTIONAL TAB. Turns a track from \u201cwhatever string the plan rows share\u201d into an object with "
+          "its own identity, position and label. ORDER decides the top-to-bottom order of the rows in the chart; "
+          "the gaps of ten let the planner insert a new track between two existing ones (drop a bar on the seam "
+          "between two rows) without renumbering anything. LABEL is optional. STAGE, when filled, overrides the "
+          "stage the first deliverable of that track declares. A track listed here but used by no deliverable is "
+          "simply not drawn; a track used by the plan but missing here is drawn after the declared ones. Delete "
+          "the tab and the chart falls back to the order the deliverables appear in.")
+tracks_note.font = Font(name=FONT, size=10, italic=True, color=MUTED)
+tracks_note.alignment = Alignment(vertical="top", wrap_text=True)
+tracks_ws.merge_cells(start_row=2, start_column=6, end_row=10, end_column=6)
 
 # ---------------------------------------------------------------- capacity ---
 cap = wb.create_sheet("capacity")

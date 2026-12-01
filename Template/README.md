@@ -26,6 +26,7 @@ The tool matches tab names in lowercase and finds them under no other spelling.
 | `gates-system` | yes, row 1 | `A` = gate name, `B` = date. Red dashed line. |
 | `gates-hc` | yes, row 1 | Same shape. Purple dashed line, H/C badge. |
 | `mg-hc` | yes, row 1 | Same shape. Orange dotted line, H/C badge. |
+| `tracks` | yes, row 1 | **Optional.** `A` = track id, `B` = label, `C` = order, `D` = stage. |
 | `capacity` | yes, row 1 | **Optional.** `A` = unit, `B` = from, `C` = to, `D` = FTE. |
 | `baseline` | written by the tool | **Optional.** Filled in by “Capture baseline”. |
 
@@ -48,6 +49,7 @@ is simply not drawn. Extra tabs of your own are safe — only these five are rea
 | J | Status | Free column, **ignored** by the planner. |
 | K | Currency | `EUR` (or `euro`, `€`) marks a monetary item. Anything else, blank included, means man-hours. |
 | L | Unit | Department or team. Drives the filter chips and colours. Blank becomes `Unassigned`. |
+| M | Consumed | Hours actually booked, cumulative since the deliverable started. Fills the bar against the plan. |
 
 Columns can be moved if you rename the header — the planner recognises `Title/Titre`,
 `Track/ID`, `Stage/Phase`, `Amount/Montant`, `Start/Debut`, `End/Fin`, `Currency/Devise`,
@@ -99,6 +101,15 @@ recomputed from `plan` with formulas, so you can confirm the numbers the planner
 
 ## The optional tabs
 
+**`tracks`** turns a track from "whatever string the plan rows share" into an object
+with its own identity, position and label. `Order` decides the top-to-bottom order of
+the chart rows, and the gaps of ten are what let the planner slip a new track between
+two existing ones — drop a bar on the seam between two rows — without renumbering
+anything, which is also what keeps the baseline pointing at the tracks it was captured
+against. A track listed here but used by nobody is not drawn; a track used by the plan
+but missing here is drawn after the declared ones. Delete the tab and the order falls
+back to the order deliverables appear in.
+
 **`capacity`** declares how many people each unit actually has, as periods rather
 than a month grid — a ramp-up is one row, not twelve. Rows for the same unit **add
 up**, so a baseline team plus a contractor is two rows. The planner compares this
@@ -127,6 +138,13 @@ The planner writes back to the `plan` tab:
   the target track's stage wins, since a track lives under exactly one stage;
 - double-click an empty spot on a track to create a deliverable there, on that day;
 - the editor changes title, track, stage, dates, **amount, currency and unit**;
+- select several bars (click, then Ctrl/Cmd-click or Shift-click) and drag any of them
+  to move the whole block by the same number of days, in one batched write;
+- book the effort actually spent, per deliverable or all at once through **⏱ Book**;
+  the bar fills in proportion to the plan;
+- add a single deliverable to the baseline from the editor, which freezes it at today's
+  dates and leaves every earlier commitment untouched — re-capturing the whole plan
+  would quietly adopt every slip since;
 - *Remove from chart* blanks the two date cells only. The row, its title and its
   amount stay in the sheet, and setting dates again brings it straight back — nothing
   is deleted and no row number shifts under anyone else's open session;

@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Development Plans Portfolio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --row-height: 26px;
+      --row-height-compact: 14px;
+      --header-height: 60px;
+      --gate-sys-color: #dc2626;
+      --gate-hc-rev-color: #7c3aed;
+      --gate-hc-mat-color: #ea580c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #f8fafc; color: #0f172a;
+      height: 100vh; margin: 0; padding: 0;
+      display: flex; flex-direction: column; overflow: hidden; font-size: 12px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .hidden { display: none !important; }
+    button { font-family: inherit; cursor: pointer; }
+    :focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; flex: none; }
+    .status-dot.connected { background: #10b981; }
+    .status-dot.syncing { background: #f59e0b; animation: pulse-dot 1s infinite; }
+    .status-dot.error { background: #ef4444; }
+    @keyframes pulse-dot { 50% { opacity: 0.35; } }
+
+    #viewport { flex: 1; display: flex; overflow: hidden; position: relative; }
+    #canvas-container { flex: 1; overflow: auto; position: relative; background: #ffffff; }
+    #canvas-inner { position: relative; min-height: 100%; }
+
+    /* ---------- timeline header ---------- */
+    #timeline-header {
+      height: var(--header-height); background: #f8fafc;
+      border-bottom: 1px solid #cbd5e1; position: sticky; top: 0; z-index: 15;
+      display: flex; flex-direction: column; user-select: none;
+    }
+    .year-row { height: 20px; position: relative; border-bottom: 1px solid #cbd5e1; }
+    .month-row { height: 18px; position: relative; border-bottom: 1px solid #cbd5e1; }
+    .quarter-row { height: 22px; position: relative; background: #fff; border-bottom: 1px solid #cbd5e1; overflow: hidden; }
+    .year-block, .month-block, .quarter-block {
+      position: absolute; top: 0; bottom: 0; border-right: 1px solid #cbd5e1;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px; overflow: hidden; white-space: nowrap; user-select: none;
+    }
+    .year-block { font-weight: 800; letter-spacing: 0.5px; }
+    .year-block-even { background: #e2e8f0; color: #1e293b; }
+    .year-block-odd { background: #cbd5e1; color: #0f172a; }
+    .month-block { font-weight: 600; color: #475569; background: rgba(248,250,252,0.9); }
+    .month-block.is-current { background: #ecfdf5; color: #047857; font-weight: 800; }
+    .quarter-block { font-weight: 700; color: #1d4ed8; font-size: 9px; }
+
+    #grid-bg-layer { position: absolute; top: var(--header-height); bottom: 0; left: 0; right: 0; pointer-events: none; z-index: 1; }
+    .year-bg-band { position: absolute; top: 0; bottom: 0; }
+    .year-bg-even { background-color: rgba(241,245,249,0.45); }
+    .year-bg-odd { background-color: rgba(255,255,255,0.85); }
+    .month-line { position: absolute; top: 0; bottom: 0; border-left: 1px dashed #cbd5e1; width: 1px; }
+    .quarter-line { border-left: 1px solid #cbd5e1; }
+
+    #today-marker { position: absolute; top: 0; bottom: 0; width: 0; z-index: 14; pointer-events: none; }
+    #today-marker .today-line { position: absolute; top: var(--header-height); bottom: 0; border-left: 2px solid #0f766e; opacity: 0.55; }
+    #today-marker .today-flag {
+      position: sticky; top: calc(var(--header-height) - 16px);
+      display: inline-block; transform: translateX(-50%);
+      background: #0f766e; color: #fff; font-size: 9px; font-weight: 800;
+      padding: 1px 5px; border-radius: 3px; white-space: nowrap;
+    }
+
+    #gates-layer { position: absolute; top: 0; bottom: 0; left: 0; right: 0; pointer-events: none; z-index: 20; }
+    .gate-container { position: absolute; top: 0; bottom: 0; width: 0; }
+    .gate-line { position: absolute; top: var(--header-height); bottom: 0; width: 2px; }
+    .gate-line.sys_review { border-left: 2px dashed var(--gate-sys-color); }
+    .gate-line.hc_review { border-left: 2px dashed var(--gate-hc-rev-color); }
+    .gate-line.hc_maturity { border-left: 2px dotted var(--gate-hc-mat-color); }
+    body.hide-gates #gates-layer { display: none; }
+
+    #rows-layer { position: relative; margin-top: var(--header-height); z-index: 2; padding-bottom: 100px; }
+
+    /* ---------- the subject -> person -> stage tree ---------- */
+    .node-header {
+      display: flex; align-items: center; position: relative; width: 100%;
+      user-select: none; cursor: pointer; z-index: 10;
+    }
+    .node-header .node-inner {
+      position: sticky; left: 10px; display: flex; align-items: center; gap: 9px;
+      padding: 2px 11px; border-radius: 6px; width: max-content;
+      max-width: calc(100vw - 32px);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      box-shadow: 0 1px 3px rgba(15,23,42,0.1);
+      border: 1px solid rgba(255,255,255,0.6);
+    }
+    .node-header .caret { font-size: 9px; width: 10px; transition: transform 0.15s; }
+    .node-header.collapsed .caret { transform: rotate(-90deg); }
+    .node-title { font-weight: 800; white-space: nowrap; }
+    .node-metrics { font-size: 10px; font-weight: 600; opacity: 0.88; padding-left: 8px; border-left: 1px solid rgba(0,0,0,0.15); white-space: nowrap; }
+
+    .level-subject { height: 34px; border-top: 3px solid rgba(79,70,229,0.35); background: #eef2ff; }
+    .level-subject .node-inner { background: #e0e7ff; color: #3730a3; border-color: #c7d2fe; }
+    .level-subject .node-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.7px; }
+
+    .level-person { height: 28px; background: #f8fafc; border-top: 1px solid #e2e8f0; }
+    .level-person .node-inner { background: #f1f5f9; color: #0f172a; border-color: #cbd5e1; margin-left: 16px; }
+    .level-person .node-title { font-size: 11px; }
+
+    .level-stage { height: 24px; background: #fff; }
+    .level-stage .node-inner { background: #fff; color: #334155; border-color: #e2e8f0; margin-left: 34px; }
+    .level-stage .node-title { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+    body.compact .level-subject { height: 26px; }
+    body.compact .level-person { height: 22px; }
+    body.compact .level-stage { height: 18px; }
+    body.compact .node-header .node-inner { padding: 1px 8px; gap: 6px; }
+    body.compact .node-metrics { font-size: 9px; }
+
+    .grid-row { height: var(--row-height); border-bottom: 1px solid rgba(203,213,225,0.4); position: relative; }
+    body.compact .grid-row { height: var(--row-height-compact); border-bottom-color: rgba(203,213,225,0.25); }
+
+    .task-bar {
+      position: absolute; top: 3px; height: 20px; border-radius: 4px;
+      display: flex; align-items: center; overflow: hidden;
+      border: 1px solid rgba(15,23,42,0.25);
+      box-shadow: 0 1px 2px rgba(15,23,42,0.12);
+      cursor: default;
+    }
+    body.compact .task-bar { top: 2px; height: 10px; border-radius: 2px; }
+    body.compact .task-bar .task-title, body.compact .task-outside-label { display: none; }
+    .task-title { padding: 0 5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10px; pointer-events: none; flex: 1; min-width: 0; }
+    .task-progress { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(255,255,255,0.42); border-right: 1px solid rgba(15,23,42,0.35); pointer-events: none; }
+    .task-progress.over { background: rgba(127,29,29,0.35); border-right-color: #7f1d1d; }
+    .task-outside-label {
+      position: absolute; top: 3px; height: 20px; display: flex; align-items: center;
+      padding: 0 6px; font-size: 10px; font-weight: 600; white-space: nowrap;
+      color: #0f172a; background: rgba(255,255,255,0.9);
+      border: 1px solid rgba(148,163,184,0.55); border-left-width: 3px;
+      border-radius: 4px; pointer-events: none; z-index: 6;
+    }
+
+    #tooltip {
+      position: absolute; display: none; background: #0f172a; color: white;
+      padding: 8px 12px; border-radius: 6px; font-size: 11px; z-index: 100;
+      pointer-events: none; box-shadow: 0 4px 12px rgba(0,0,0,0.25); line-height: 1.5; max-width: 340px;
+    }
+    #tooltip strong { color: #93c5fd; }
+
+    #toast-stack { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 9998; display: flex; flex-direction: column-reverse; gap: 8px; align-items: center; pointer-events: none; }
+    .toast { background: #0f172a; color: #fff; font-size: 11px; font-weight: 700; padding: 9px 16px; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.28); border: 1px solid #334155; opacity: 0; transform: translateY(8px); transition: opacity .25s, transform .25s; max-width: 90vw; text-align: center; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.error { background: #7f1d1d; border-color: #b91c1c; }
+    .toast.success { background: #064e3b; border-color: #047857; }
+
+    #empty-state { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; z-index: 30; background: rgba(255,255,255,0.94); text-align: center; padding: 24px; }
+  </style>
+</head>
+<body>
+  <div id="navbar" class="h-14 bg-white border-b border-slate-200 flex items-center justify-between gap-3 px-4 z-30 shadow-sm shrink-0">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="w-8 h-8 bg-indigo-600 text-white rounded-lg flex items-center justify-center font-bold text-base shadow-sm shrink-0">🗂</div>
+      <div class="min-w-0">
+        <h1 class="text-sm font-bold text-slate-800 leading-tight truncate">Development Plans Portfolio</h1>
+        <p class="text-[10px] text-slate-500 font-medium truncate" id="subtitle">Read-only overview across every registered plan</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <div class="relative">
+        <input id="search-input" type="search" placeholder="Search…" aria-label="Search deliverables"
+               class="w-40 pl-7 pr-2 py-1.5 border border-slate-300 rounded-md text-xs outline-none focus:border-indigo-600 transition-colors">
+        <span class="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-[11px] pointer-events-none">🔍</span>
+      </div>
+
+      <div class="flex items-center gap-2 text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-md border border-slate-200">
+        <div id="status-dot" class="status-dot"></div>
+        <span id="status-text">Loading…</span>
+      </div>
+
+      <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-md border border-slate-200 cursor-pointer select-none hover:bg-slate-200 transition-colors"
+             title="Squeeze the vertical spacing so more plans fit on one screen">
+        <input type="checkbox" id="compact-toggle" onchange="toggleCompact(this.checked)" class="accent-indigo-600 cursor-pointer">
+        <span>Compact</span>
+      </label>
+
+      <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-md border border-slate-200 cursor-pointer select-none hover:bg-slate-200 transition-colors">
+        <input type="checkbox" id="gates-toggle" onchange="toggleGates(this.checked)" checked class="accent-indigo-600 cursor-pointer">
+        <span>Gates</span>
+      </label>
+
+      <div class="flex items-center gap-1">
+        <button onclick="collapseAll(true)" class="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-2 py-1.5 rounded-md font-bold text-[11px] transition-colors">Collapse</button>
+        <button onclick="collapseAll(false)" class="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-2 py-1.5 rounded-md font-bold text-[11px] transition-colors">Expand</button>
+      </div>
+
+      <div class="flex items-center gap-2 text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-md border border-slate-200">
+        <span>Scale:</span>
+        <input type="range" id="zoom-slider" min="0.1" max="3" step="0.05" value="0.5" aria-label="Timeline zoom" class="w-16 accent-indigo-600 cursor-pointer">
+      </div>
+
+      <button onclick="zoomToFit()" class="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 px-2.5 py-1.5 rounded-md font-bold text-xs transition-colors">Fit</button>
+      <button onclick="openPlansModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-md font-semibold text-xs transition-colors shadow-sm">⚙️ Plans</button>
+      <button onclick="loadPortfolio()" class="bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 rounded-md font-semibold text-xs transition-colors shadow-sm">🔄 Refresh</button>
+    </div>
+  </div>
+
+  <div id="summary-bar" class="bg-slate-100 border-b border-slate-200 px-4 py-1.5 flex items-center justify-between text-[11px] font-medium text-slate-700 select-none z-20 shrink-0">
+    <div id="summary-tiles" class="flex items-center gap-4 flex-wrap"></div>
+    <div class="flex items-center gap-3 text-[10px] text-slate-500">
+      <span class="bg-amber-50 text-amber-900 border border-amber-200 px-2 py-0.5 rounded font-semibold">Read-only — plans are edited in the planner</span>
+      <span>1580 h/yr = 1 FTE</span>
+    </div>
+  </div>
+
+  <!-- ================= Plans registry ================= -->
+  <div id="plans-modal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="plans-title">
+    <div class="bg-white rounded-xl w-[820px] max-w-[94vw] max-h-[85vh] flex flex-col p-5 shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+        <h3 id="plans-title" class="text-base font-bold text-slate-800">Development plans</h3>
+        <button onclick="closePlansModal()" class="text-slate-400 hover:text-slate-600 font-bold px-2 py-1 rounded" aria-label="Close">✕</button>
+      </div>
+      <p class="text-[11px] text-slate-500 pt-3 shrink-0">
+        One row per plan. The <strong>subject</strong> and the <strong>person</strong> build the tree:
+        subject → person → stages. The sheet is the same kind of workbook the planner uses, and this
+        list is shared by everyone who opens the portfolio.
+      </p>
+      <div id="plans-body" class="py-3 overflow-y-auto flex-1 text-xs"></div>
+      <div class="flex justify-between items-center gap-2 pt-3 border-t border-slate-100 shrink-0">
+        <button onclick="addPlanRow()" class="px-3 py-1.5 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg font-semibold text-xs transition-colors">＋ Add a plan</button>
+        <div class="flex gap-2">
+          <button onclick="closePlansModal()" class="px-3 py-1.5 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg font-semibold text-xs transition-colors">Cancel</button>
+          <button onclick="savePlans()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold text-xs transition-colors shadow-sm">Save &amp; reload</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="viewport">
+    <div id="canvas-container">
+      <div id="canvas-inner">
+        <div id="timeline-header"></div>
+        <div id="grid-bg-layer"></div>
+        <div id="today-marker" class="hidden"><div class="today-line"></div><span class="today-flag">TODAY</span></div>
+        <div id="gates-layer"></div>
+        <div id="rows-layer"></div>
+      </div>
+      <div id="empty-state" class="hidden">
+        <div class="text-3xl">🗂</div>
+        <div class="text-sm font-bold text-slate-700" id="empty-title">No plan registered yet</div>
+        <div class="text-xs text-slate-500 max-w-md" id="empty-hint">
+          Use <strong>⚙️ Plans</strong> to add one: paste the sheet URL and say who owns it and what it is about.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="tooltip" role="tooltip"></div>
+  <div id="toast-stack" aria-live="polite"></div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    /* ================================================================
+     * Portfolio: several development plans on one timeline.
+     *
+     * Same reading conventions as the planner - a deliverable's effort is
+     * spread over its days, EUR work buys an outcome rather than occupying
+     * someone, 1580 h/yr is one FTE - but nothing here writes to a sheet
+     * except the registry of plans itself.
+     * ================================================================ */
+
+    var MS_PER_DAY = 86400000;
+    var HOURS_PER_FTE_YEAR = 1580;
+    var STORAGE_PREFIX = 'portfolio_';
+
+    var GATE_LABELS = {
+      sys_review: 'System Review Gate',
+      hc_review: 'H/C Review Gate',
+      hc_maturity: 'H/C Maturity Gate'
+    };
+
+    var SUBJECT_TINTS = [
+      { bar: '#4f46e5', soft: '#eef2ff' }, { bar: '#0891b2', soft: '#ecfeff' },
+      { bar: '#059669', soft: '#ecfdf5' }, { bar: '#d97706', soft: '#fffbeb' },
+      { bar: '#db2777', soft: '#fdf2f8' }, { bar: '#7c3aed', soft: '#f5f3ff' },
+      { bar: '#dc2626', soft: '#fef2f2' }, { bar: '#0d9488', soft: '#f0fdfa' }
+    ];
+
+    var state = {
+      dayWidth: 0.5,
+      minDate: null,
+      maxDate: null,
+      totalDays: 0,
+      plans: [],
+      registry: [],
+      searchTerm: '',
+      compact: false,
+      showGates: true,
+      collapsed: new Set()
+    };
+
+    /* ---------------- small helpers (same semantics as the planner) ------- */
+
+    function $(id) { return document.getElementById(id); }
+
+    function escapeHtml(v) {
+      if (v === null || v === undefined) return '';
+      return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function storageGet(k, d) {
+      try { var v = window.localStorage.getItem(STORAGE_PREFIX + k); return v === null ? d : v; }
+      catch (e) { return d; }
+    }
+    function storageSet(k, v) {
+      try { window.localStorage.setItem(STORAGE_PREFIX + k, String(v)); } catch (e) { /* ignore */ }
+    }
+
+    function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+    function formatNumber(v) { return Math.round(v).toLocaleString(); }
+
+    // Day arithmetic through UTC day numbers, so nothing drifts across DST.
+    function toDayNum(d) { return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / MS_PER_DAY); }
+    function daysBetween(a, b) { return toDayNum(b) - toDayNum(a); }
+    function spanDays(a, b) { return Math.max(1, daysBetween(a, b) + 1); }
+    function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+    function isValidDate(d) { return d instanceof Date && !isNaN(d.getTime()); }
+    function atMidnight(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+    function today() { return atMidnight(new Date()); }
+
+    function toISO(d) {
+      if (!isValidDate(d)) return '';
+      var m = String(d.getMonth() + 1), day = String(d.getDate());
+      return d.getFullYear() + '-' + (m.length < 2 ? '0' + m : m) + '-' + (day.length < 2 ? '0' + day : day);
+    }
+
+    function parseDateValue(value) {
+      if (!value) return null;
+      if (value instanceof Date) return isValidDate(value) ? atMidnight(value) : null;
+      var iso = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(value).trim());
+      if (iso) {
+        var d = new Date(+iso[1], +iso[2] - 1, +iso[3]);
+        return isValidDate(d) ? d : null;
+      }
+      var loose = new Date(String(value));
+      return isValidDate(loose) ? atMidnight(loose) : null;
+    }
+
+    function overlapDays(aStart, aEnd, bStart, bEnd) {
+      var s = aStart > bStart ? aStart : bStart;
+      var e = aEnd < bEnd ? aEnd : bEnd;
+      return s > e ? 0 : spanDays(s, e);
+    }
+
+    function hasBackend() {
+      return typeof google !== 'undefined' && !!google.script && !!google.script.run;
+    }
+
+    function updateStatus(text, type) {
+      var el = $('status-text');
+      if (el) el.innerText = text;
+      var dot = $('status-dot');
+      if (dot) { dot.className = 'status-dot'; if (type) dot.classList.add(type); }
+    }
+
+    function showToast(msg, kind) {
+      var stack = $('toast-stack');
+      if (!stack) return;
+      var t = document.createElement('div');
+      t.className = 'toast' + (kind ? ' ' + kind : '');
+      t.innerText = msg;
+      stack.appendChild(t);
+      void t.offsetWidth;
+      t.classList.add('show');
+      setTimeout(function () {
+        t.classList.remove('show');
+        setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 300);
+      }, kind === 'error' ? 5000 : 2800);
+    }
+
+    /* ================================================================
+     * Loading
+     * ================================================================ */
+
+    function loadPortfolio() {
+      updateStatus('Loading…', 'syncing');
+      if (!hasBackend()) {
+        loadDemo();
+        return;
+      }
+      google.script.run
+        .withSuccessHandler(function (data) { onPortfolioLoaded(data); })
+        .withFailureHandler(function (err) {
+          updateStatus('Load failed', 'error');
+          console.error('getPortfolioData failed:', err);
+          showToast('Could not read the plans: ' + (err && err.message ? err.message : err), 'error');
+          renderEmpty('Could not read the plans', 'The portfolio could not reach the spreadsheets. Check the registry under ⚙️ Plans.');
+        })
+        .getPortfolioData(null);
+    }
+
+    function onPortfolioLoaded(data) {
+      var plans = (data && data.plans) || [];
+      state.registry = plans.map(function (p) {
+        return { id: p.id, url: p.url, person: p.person, subject: p.subject };
+      });
+
+      state.plans = plans.map(function (p, idx) {
+        return {
+          id: p.id || ('plan_' + idx),
+          person: p.person || 'Unassigned',
+          subject: p.subject || 'Unsorted',
+          sheetName: p.sheetName || '',
+          ok: !!p.ok,
+          error: p.error || '',
+          stages: (p.stages || []).slice(),
+          yRows: (p.yRows || []).slice(),
+          tracks: (p.tracks || []).slice(),
+          gates: (p.gates || []).map(function (g) {
+            return { name: g.name, date: parseDateValue(g.date), type: g.type || 'sys_review', isHc: !!g.isHc };
+          }).filter(function (g) { return isValidDate(g.date); }),
+          tasks: (p.tasks || []).map(function (t) {
+            var isEuro = /^(euro|euros|eur|€)$/i.test(String(t.currency || '').trim());
+            var amount = typeof t.amount === 'number' ? t.amount : 0;
+            return {
+              rowNum: t.rowNum,
+              trackId: t.trackId,
+              stage: t.stage || '',
+              unit: t.unit || 'Unassigned',
+              title: t.title || '(untitled)',
+              amount: amount,
+              currency: isEuro ? 'EUR' : 'MH',
+              mh: isEuro ? 0 : amount,
+              consumed: typeof t.consumed === 'number' ? t.consumed : 0,
+              start: parseDateValue(t.start),
+              end: parseDateValue(t.end),
+              comment: t.comment || ''
+            };
+          }).filter(function (t) { return isValidDate(t.start) && isValidDate(t.end); })
+        };
+      });
+
+      var failed = state.plans.filter(function (p) { return !p.ok; });
+      updateStatus(failed.length ? (failed.length + ' plan(s) unreadable') : 'Loaded',
+                   failed.length ? 'error' : 'connected');
+      if (failed.length) {
+        showToast(failed.length + ' plan(s) could not be opened — see ⚙️ Plans', 'error');
+      }
+
+      $('subtitle').innerText = state.plans.length
+        ? state.plans.length + ' plan(s) · ' + countDeliverables() + ' deliverables'
+        : 'No plan registered yet';
+
+      computeBounds();
+      render();
+    }
+
+    function countDeliverables() {
+      return state.plans.reduce(function (n, p) { return n + p.tasks.length; }, 0);
+    }
+
+    function computeBounds() {
+      var dayNums = [];
+      state.plans.forEach(function (p) {
+        p.tasks.forEach(function (t) { dayNums.push(toDayNum(t.start), toDayNum(t.end)); });
+        p.gates.forEach(function (g) { dayNums.push(toDayNum(g.date)); });
+      });
+      if (!dayNums.length) {
+        var now = new Date();
+        state.minDate = new Date(now.getFullYear(), now.getMonth(), 1);
+        state.maxDate = new Date(now.getFullYear(), now.getMonth() + 3, 0);
+      } else {
+        var min = new Date(Math.min.apply(null, dayNums) * MS_PER_DAY);
+        var max = new Date(Math.max.apply(null, dayNums) * MS_PER_DAY);
+        var minL = new Date(min.getUTCFullYear(), min.getUTCMonth(), min.getUTCDate());
+        var maxL = new Date(max.getUTCFullYear(), max.getUTCMonth(), max.getUTCDate());
+        state.minDate = new Date(minL.getFullYear(), minL.getMonth(), 1);
+        state.maxDate = new Date(maxL.getFullYear(), maxL.getMonth() + 2, 0);
+      }
+      state.totalDays = spanDays(state.minDate, state.maxDate);
+    }
+
+    function dateToX(d) { return daysBetween(state.minDate, d) * state.dayWidth; }
+
+    /* ================================================================
+     * The subject -> person -> stage tree
+     * ================================================================ */
+
+    function matchesSearch(task, plan, term) {
+      return (task.title + ' ' + task.trackId + ' ' + task.stage + ' ' + task.unit + ' ' +
+              task.comment + ' ' + plan.person + ' ' + plan.subject).toLowerCase().indexOf(term) !== -1;
+    }
+
+    /**
+     * Groups every deliverable of every plan into subject → person → stage →
+     * track. A plan contributes exactly one person under one subject, so two
+     * plans on the same subject sit side by side under it.
+     */
+    function buildTree() {
+      var term = state.searchTerm;
+      var subjects = {};
+      var order = [];
+
+      state.plans.forEach(function (plan) {
+        var tasks = plan.tasks.filter(function (t) { return !term || matchesSearch(t, plan, term); });
+        if (!tasks.length && term) return;
+
+        if (!subjects[plan.subject]) {
+          subjects[plan.subject] = { name: plan.subject, people: {}, peopleOrder: [], tasks: [] };
+          order.push(plan.subject);
+        }
+        var subject = subjects[plan.subject];
+
+        if (!subject.people[plan.person]) {
+          subject.people[plan.person] = { name: plan.person, plans: [], stages: {}, stageOrder: [], tasks: [] };
+          subject.peopleOrder.push(plan.person);
+        }
+        var person = subject.people[plan.person];
+        person.plans.push(plan);
+
+        tasks.forEach(function (task) {
+          var stageName = (task.stage || '').trim() || 'Others';
+          if (!person.stages[stageName]) {
+            person.stages[stageName] = { name: stageName, tracks: {}, trackOrder: [], tasks: [] };
+            person.stageOrder.push(stageName);
+          }
+          var stage = person.stages[stageName];
+          if (!stage.tracks[task.trackId]) {
+            stage.tracks[task.trackId] = [];
+            stage.trackOrder.push(task.trackId);
+          }
+          stage.tracks[task.trackId].push(task);
+          stage.tasks.push(task);
+          person.tasks.push(task);
+          subject.tasks.push(task);
+        });
+
+        // Keep each plan's declared stage order where it has one.
+        person.stageOrder.sort(function (a, b) {
+          var ia = plan.stages.indexOf(a);
+          var ib = plan.stages.indexOf(b);
+          return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+        });
+      });
+
+      return order.sort().map(function (name) {
+        var subject = subjects[name];
+        subject.peopleList = subject.peopleOrder.sort().map(function (p) {
+          var person = subject.people[p];
+          person.stageList = person.stageOrder.map(function (sName) { return person.stages[sName]; });
+          return person;
+        });
+        return subject;
+      });
+    }
+
+    function totalsOf(tasks) {
+      var mh = 0, eur = 0, booked = 0;
+      tasks.forEach(function (t) {
+        if (t.currency === 'EUR') eur += t.amount; else { mh += t.mh; booked += t.consumed || 0; }
+      });
+      return { mh: mh, eur: eur, booked: booked, count: tasks.length };
+    }
+
+    function metricsLabel(tasks) {
+      var t = totalsOf(tasks);
+      var parts = [formatNumber(t.mh) + 'h (' + (t.mh / HOURS_PER_FTE_YEAR).toFixed(2) + ' FTE-yr)'];
+      if (t.eur > 0) parts.push('EUR ' + formatNumber(t.eur));
+      if (t.booked > 0) parts.push(Math.round((t.booked / Math.max(t.mh, 1)) * 100) + '% booked');
+      parts.push(t.count + ' item' + (t.count > 1 ? 's' : ''));
+      return parts.join('  ·  ');
+    }
+
+    function subjectTint(name) {
+      var hash = 0;
+      for (var i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+      return SUBJECT_TINTS[Math.abs(hash) % SUBJECT_TINTS.length];
+    }
+
+    function nodeKey() { return Array.prototype.slice.call(arguments).join('\u0001'); }
+    function isCollapsed(key) { return state.collapsed.has(key); }
+
+    function toggleNode(key) {
+      if (state.collapsed.has(key)) state.collapsed.delete(key);
+      else state.collapsed.add(key);
+      storageSet('collapsed', JSON.stringify(Array.from(state.collapsed)));
+      renderRows();
+    }
+
+    function collapseAll(collapse) {
+      state.collapsed.clear();
+      if (collapse) {
+        buildTree().forEach(function (subject) {
+          subject.peopleList.forEach(function (person) {
+            state.collapsed.add(nodeKey(subject.name, person.name));
+          });
+        });
+      }
+      storageSet('collapsed', JSON.stringify(Array.from(state.collapsed)));
+      renderRows();
+    }
+
+    /* ================================================================
+     * Rendering
+     * ================================================================ */
+
+    function render() {
+      if (!state.minDate) return;
+      renderHeader();
+      renderGrid();
+      renderToday();
+      renderGates();
+      renderRows();
+      renderSummaryTiles();
+    }
+
+    function eachMonth(cb) {
+      var cursor = new Date(state.minDate.getFullYear(), state.minDate.getMonth(), 1);
+      while (cursor <= state.maxDate) {
+        var ms = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+        var me = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0);
+        cb(ms, me, ms < state.minDate ? state.minDate : ms, me > state.maxDate ? state.maxDate : me);
+        cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
+      }
+    }
+
+    function eachYear(cb) {
+      var last = state.maxDate.getFullYear();
+      var i = 0;
+      for (var y = state.minDate.getFullYear(); y <= last; y++, i++) {
+        var ys = new Date(y, 0, 1), ye = new Date(y, 11, 31);
+        cb(y, ys < state.minDate ? state.minDate : ys, ye > state.maxDate ? state.maxDate : ye, i);
+      }
+    }
+
+    function renderHeader() {
+      var th = $('timeline-header');
+      var width = state.totalDays * state.dayWidth;
+      th.style.width = width + 'px';
+      th.innerHTML = '';
+
+      var yearRow = document.createElement('div');
+      yearRow.className = 'year-row';
+      var monthRow = document.createElement('div');
+      monthRow.className = 'month-row';
+      var quarterRow = document.createElement('div');
+      quarterRow.className = 'quarter-row';
+
+      eachYear(function (year, s, e, i) {
+        var b = document.createElement('div');
+        b.className = 'year-block ' + (i % 2 === 0 ? 'year-block-even' : 'year-block-odd');
+        b.style.left = dateToX(s) + 'px';
+        b.style.width = (spanDays(s, e) * state.dayWidth) + 'px';
+        b.innerText = year;
+        yearRow.appendChild(b);
+      });
+
+      var now = today();
+      var currentKey = now.getFullYear() + '-' + now.getMonth();
+      eachMonth(function (ms, me, rs, re) {
+        var w = spanDays(rs, re) * state.dayWidth;
+        var b = document.createElement('div');
+        b.className = 'month-block' + ((ms.getFullYear() + '-' + ms.getMonth()) === currentKey ? ' is-current' : '');
+        b.style.left = dateToX(rs) + 'px';
+        b.style.width = w + 'px';
+        b.title = rs.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+        // At portfolio zoom levels a month is often a few pixels wide.
+        b.innerText = w < 22 ? '' : rs.toLocaleDateString(undefined, { month: 'narrow' });
+        monthRow.appendChild(b);
+      });
+
+      // A quarter band, because a portfolio is usually read by quarter.
+      var q = new Date(state.minDate.getFullYear(), Math.floor(state.minDate.getMonth() / 3) * 3, 1);
+      while (q <= state.maxDate) {
+        var qEnd = new Date(q.getFullYear(), q.getMonth() + 3, 0);
+        var rs2 = q < state.minDate ? state.minDate : q;
+        var re2 = qEnd > state.maxDate ? state.maxDate : qEnd;
+        var w2 = spanDays(rs2, re2) * state.dayWidth;
+        var qb = document.createElement('div');
+        qb.className = 'quarter-block';
+        qb.style.left = dateToX(rs2) + 'px';
+        qb.style.width = w2 + 'px';
+        qb.innerText = w2 < 28 ? '' : 'Q' + (Math.floor(q.getMonth() / 3) + 1) + ' ' + String(q.getFullYear()).slice(2);
+        quarterRow.appendChild(qb);
+        q = new Date(q.getFullYear(), q.getMonth() + 3, 1);
+      }
+
+      th.appendChild(yearRow);
+      th.appendChild(monthRow);
+      th.appendChild(quarterRow);
+    }
+
+    function renderGrid() {
+      var layer = $('grid-bg-layer');
+      layer.style.width = (state.totalDays * state.dayWidth) + 'px';
+      layer.innerHTML = '';
+      eachYear(function (year, s, e, i) {
+        var band = document.createElement('div');
+        band.className = 'year-bg-band ' + (i % 2 === 0 ? 'year-bg-even' : 'year-bg-odd');
+        band.style.left = dateToX(s) + 'px';
+        band.style.width = (spanDays(s, e) * state.dayWidth) + 'px';
+        layer.appendChild(band);
+      });
+      eachMonth(function (ms) {
+        var x = dateToX(ms);
+        if (x <= 0) return;
+        var isQuarter = ms.getMonth() % 3 === 0;
+        if (state.dayWidth < 0.6 && !isQuarter) return;
+        var line = document.createElement('div');
+        line.className = 'month-line' + (isQuarter ? ' quarter-line' : '');
+        line.style.left = x + 'px';
+        layer.appendChild(line);
+      });
+    }
+
+    function renderToday() {
+      var marker = $('today-marker');
+      var now = today();
+      if (now < state.minDate || now > state.maxDate) { marker.classList.add('hidden'); return; }
+      marker.classList.remove('hidden');
+      marker.style.left = dateToX(now) + 'px';
+    }
+
+    function renderGates() {
+      var layer = $('gates-layer');
+      layer.innerHTML = '';
+      if (!state.showGates) return;
+      state.plans.forEach(function (plan) {
+        plan.gates.forEach(function (g) {
+          var c = document.createElement('div');
+          c.className = 'gate-container';
+          c.style.left = dateToX(g.date) + 'px';
+          var line = document.createElement('div');
+          line.className = 'gate-line ' + (GATE_LABELS[g.type] ? g.type : 'sys_review');
+          line.title = plan.subject + ' / ' + plan.person + ' — ' + GATE_LABELS[g.type] + ': ' + g.name;
+          c.appendChild(line);
+          layer.appendChild(c);
+        });
+      });
+    }
+
+    function renderRows() {
+      var inner = $('canvas-inner');
+      var layer = $('rows-layer');
+      inner.style.width = (state.totalDays * state.dayWidth) + 'px';
+      layer.innerHTML = '';
+
+      var tree = buildTree();
+      if (!tree.length) {
+        renderEmpty(state.registry.length ? 'Nothing matches' : 'No plan registered yet',
+          state.registry.length
+            ? 'No deliverable matches the current search across the registered plans.'
+            : 'Use ⚙️ Plans to add one: paste the sheet URL and say who owns it and what it is about.');
+        return;
+      }
+      renderEmpty(null);
+
+      tree.forEach(function (subject) {
+        var tint = subjectTint(subject.name);
+        var subjectKey = nodeKey(subject.name);
+        layer.appendChild(nodeHeader('subject', subject.name, metricsLabel(subject.tasks), subjectKey, tint));
+        if (isCollapsed(subjectKey)) return;
+
+        subject.peopleList.forEach(function (person) {
+          var personKey = nodeKey(subject.name, person.name);
+          var broken = person.plans.filter(function (p) { return !p.ok; });
+          var label = person.name + (broken.length ? '  ⚠' : '');
+          var metrics = broken.length
+            ? 'unreadable: ' + broken.map(function (p) { return p.error; }).join('; ')
+            : metricsLabel(person.tasks);
+          layer.appendChild(nodeHeader('person', label, metrics, personKey, tint));
+          if (isCollapsed(personKey)) return;
+
+          person.stageList.forEach(function (stage) {
+            var stageKey = nodeKey(subject.name, person.name, stage.name);
+            layer.appendChild(nodeHeader('stage', stage.name, metricsLabel(stage.tasks), stageKey, tint));
+            if (isCollapsed(stageKey)) return;
+
+            stage.trackOrder.forEach(function (trackId) {
+              layer.appendChild(trackRow(trackId, stage.tracks[trackId], tint, subject, person));
+            });
+          });
+        });
+      });
+    }
+
+    function nodeHeader(level, title, metrics, key, tint) {
+      var row = document.createElement('div');
+      row.className = 'node-header level-' + level + (isCollapsed(key) ? ' collapsed' : '');
+      if (level === 'subject') row.style.background = tint.soft;
+
+      var inner = document.createElement('div');
+      inner.className = 'node-inner';
+      if (level === 'subject') { inner.style.background = tint.soft; inner.style.color = tint.bar; }
+      inner.innerHTML = '<span class="caret">▼</span>' +
+        '<span class="node-title">' + escapeHtml(title) + '</span>' +
+        '<span class="node-metrics">' + escapeHtml(metrics) + '</span>';
+      row.appendChild(inner);
+      row.onclick = function () { toggleNode(key); };
+      return row;
+    }
+
+    function trackRow(trackId, tasks, tint, subject, person) {
+      var row = document.createElement('div');
+      row.className = 'grid-row';
+      row.dataset.trackId = trackId;
+
+      tasks.slice().sort(function (a, b) { return a.start - b.start; }).forEach(function (task) {
+        var duration = spanDays(task.start, task.end);
+        var widthPx = duration * state.dayWidth;
+        var isEuro = task.currency === 'EUR';
+
+        var bar = document.createElement('div');
+        bar.className = 'task-bar';
+        bar.style.left = dateToX(task.start) + 'px';
+        bar.style.width = Math.max(2, widthPx) + 'px';
+        bar.style.backgroundColor = isEuro ? '#059669' : tint.bar;
+        bar.style.color = '#ffffff';
+
+        if (!isEuro && task.amount > 0 && task.consumed > 0) {
+          var pct = Math.min(1, task.consumed / task.amount);
+          var p = document.createElement('div');
+          p.className = 'task-progress' + (task.consumed > task.amount ? ' over' : '');
+          p.style.width = (pct * 100).toFixed(1) + '%';
+          bar.appendChild(p);
+        }
+
+        if (widthPx > 42 && !state.compact) {
+          var label = document.createElement('span');
+          label.className = 'task-title';
+          label.innerText = (isEuro ? '[EUR] ' : '') + task.title;
+          bar.appendChild(label);
+        }
+
+        attachTooltip(bar, task, subject, person, trackId);
+        row.appendChild(bar);
+      });
+      return row;
+    }
+
+    function attachTooltip(bar, task, subject, person, trackId) {
+      bar.addEventListener('mouseenter', function () {
+        var tip = $('tooltip');
+        var duration = spanDays(task.start, task.end);
+        var isEuro = task.currency === 'EUR';
+        var effort = isEuro
+          ? 'Budget: <strong>EUR ' + formatNumber(task.amount) + '</strong><br/>'
+          : 'Effort: <strong>' + formatNumber(task.amount) + ' Mh</strong> (~' +
+            (task.amount / HOURS_PER_FTE_YEAR).toFixed(2) + ' FTE-yr)<br/>' +
+            (task.consumed > 0
+              ? 'Booked: <strong>' + formatNumber(task.consumed) + ' Mh</strong>' +
+                (task.amount > 0 ? ' (' + Math.round((task.consumed / task.amount) * 100) + '%)' : '') + '<br/>'
+              : '');
+        tip.innerHTML = '<strong>' + escapeHtml(task.title) + '</strong><br/>' +
+          escapeHtml(subject.name) + ' · ' + escapeHtml(person.name) + '<br/>' +
+          'Track: <strong>' + escapeHtml(trackId) + '</strong><br/>' +
+          (task.stage ? 'Stage: <strong>' + escapeHtml(task.stage) + '</strong><br/>' : '') +
+          'Unit: <strong>' + escapeHtml(task.unit) + '</strong><br/>' +
+          effort +
+          'Start: ' + toISO(task.start) + '<br/>' +
+          'End: ' + toISO(task.end) + ' (' + duration + ' days)' +
+          (task.comment ? '<br/>Comment: ' + escapeHtml(task.comment) : '');
+        tip.style.display = 'block';
+      });
+      bar.addEventListener('mousemove', function (e) {
+        var tip = $('tooltip');
+        if (tip.style.display === 'none') return;
+        var left = e.pageX + 12, top = e.pageY + 12;
+        if (left + tip.offsetWidth > window.pageXOffset + document.documentElement.clientWidth) left = e.pageX - tip.offsetWidth - 12;
+        if (top + tip.offsetHeight > window.pageYOffset + document.documentElement.clientHeight) top = e.pageY - tip.offsetHeight - 12;
+        tip.style.left = Math.max(4, left) + 'px';
+        tip.style.top = Math.max(4, top) + 'px';
+      });
+      bar.addEventListener('mouseleave', function () { $('tooltip').style.display = 'none'; });
+    }
+
+    function renderEmpty(title, hint) {
+      var el = $('empty-state');
+      if (!el) return;
+      if (title) {
+        $('empty-title').innerText = title;
+        $('empty-hint').innerHTML = hint || '';
+        el.classList.remove('hidden');
+      } else {
+        el.classList.add('hidden');
+      }
+    }
+
+    /**
+     * The headline numbers. Month-by-month FTE is summed across every plan,
+     * which is legitimate here only because the portfolio answers "how much
+     * work is in flight", not "has any one unit got the people" - that
+     * question stays per unit, in each plan's own capacity view.
+     */
+    function renderSummaryTiles() {
+      var el = $('summary-tiles');
+      if (!el) return;
+      var all = [];
+      state.plans.forEach(function (p) { all = all.concat(p.tasks); });
+      var totals = totalsOf(all);
+
+      var peak = 0, peakLabel = '';
+      eachMonth(function (ms, me) {
+        var mh = 0;
+        all.forEach(function (t) {
+          if (t.currency === 'EUR' || !(t.mh > 0)) return;
+          var ov = overlapDays(t.start, t.end, ms, me);
+          if (ov > 0) mh += (t.mh / spanDays(t.start, t.end)) * ov;
+        });
+        var fte = mh / (HOURS_PER_FTE_YEAR / 12);
+        if (fte > peak) { peak = fte; peakLabel = ms.toLocaleDateString(undefined, { month: 'short', year: '2-digit' }); }
+      });
+
+      var people = {};
+      state.plans.forEach(function (p) { people[p.person] = true; });
+
+      var tiles = [
+        ['Plans', state.plans.length, ''],
+        ['People', Object.keys(people).length, ''],
+        ['Deliverables', totals.count, ''],
+        ['Effort', formatNumber(totals.mh) + ' Mh', (totals.mh / HOURS_PER_FTE_YEAR).toFixed(1) + ' FTE-yr'],
+        ['Booked', totals.mh > 0 ? Math.round((totals.booked / totals.mh) * 100) + '%' : '—',
+                   formatNumber(totals.booked) + ' Mh'],
+        ['Peak load', peak.toFixed(1) + ' FTE', peakLabel]
+      ];
+      if (totals.eur > 0) tiles.splice(4, 0, ['Budget', 'EUR ' + formatNumber(totals.eur), '']);
+
+      el.innerHTML = tiles.map(function (t) {
+        return '<span class="flex items-baseline gap-1.5">' +
+          '<span class="text-[10px] font-black uppercase tracking-wider text-slate-500">' + escapeHtml(t[0]) + '</span>' +
+          '<span class="font-black text-slate-900">' + escapeHtml(String(t[1])) + '</span>' +
+          (t[2] ? '<span class="text-[10px] text-slate-400">' + escapeHtml(t[2]) + '</span>' : '') +
+        '</span>';
+      }).join('');
+    }
+
+    /* ================================================================
+     * Plan registry
+     * ================================================================ */
+
+    var draftPlans = [];
+
+    function openPlansModal() {
+      draftPlans = state.registry.map(function (p) {
+        return { id: p.id, url: p.url, person: p.person, subject: p.subject };
+      });
+      if (!draftPlans.length) draftPlans.push({ id: '', url: '', person: '', subject: '' });
+      renderPlansRows();
+      showModal('plans-modal');
+    }
+
+    function closePlansModal() { hideModal('plans-modal'); }
+
+    function addPlanRow() {
+      readPlansRows();
+      draftPlans.push({ id: '', url: '', person: '', subject: '' });
+      renderPlansRows();
+    }
+
+    function removePlanRow(index) {
+      readPlansRows();
+      draftPlans.splice(index, 1);
+      if (!draftPlans.length) draftPlans.push({ id: '', url: '', person: '', subject: '' });
+      renderPlansRows();
+    }
+
+    function renderPlansRows() {
+      var body = $('plans-body');
+      if (!body) return;
+      var known = {};
+      state.plans.forEach(function (p) { known[p.id] = p; });
+
+      var html = '<table class="w-full border-collapse"><thead>' +
+        '<tr class="bg-slate-100 text-slate-700 font-bold text-[10px] uppercase tracking-wider">' +
+          '<th class="py-1.5 px-2 text-left w-40">Subject</th>' +
+          '<th class="py-1.5 px-2 text-left w-36">Person</th>' +
+          '<th class="py-1.5 px-2 text-left">Sheet URL or ID</th>' +
+          '<th class="py-1.5 px-2 text-left w-32">Status</th>' +
+          '<th class="py-1.5 px-2 w-8"></th>' +
+        '</tr></thead><tbody class="divide-y divide-slate-100">';
+
+      draftPlans.forEach(function (plan, i) {
+        var live = plan.id && known[plan.id];
+        var status = !live
+          ? '<span class="text-slate-400">not loaded yet</span>'
+          : (live.ok
+              ? '<span class="text-emerald-700 font-semibold">' + escapeHtml(live.sheetName || 'ok') + '</span>'
+              : '<span class="text-red-700 font-semibold" title="' + escapeHtml(live.error) + '">unreadable</span>');
+        html += '<tr>' +
+          '<td class="py-1.5 px-2"><input data-plan="' + i + '" data-field="subject" value="' + escapeHtml(plan.subject) + '" ' +
+            'placeholder="Product X" class="w-full px-2 py-1 border border-slate-300 rounded text-xs outline-none focus:border-indigo-600"></td>' +
+          '<td class="py-1.5 px-2"><input data-plan="' + i + '" data-field="person" value="' + escapeHtml(plan.person) + '" ' +
+            'placeholder="A. Martin" class="w-full px-2 py-1 border border-slate-300 rounded text-xs outline-none focus:border-indigo-600"></td>' +
+          '<td class="py-1.5 px-2"><input data-plan="' + i + '" data-field="url" value="' + escapeHtml(plan.url) + '" ' +
+            'placeholder="https://docs.google.com/spreadsheets/d/…" class="w-full px-2 py-1 border border-slate-300 rounded text-xs font-mono outline-none focus:border-indigo-600"></td>' +
+          '<td class="py-1.5 px-2 text-[11px]">' + status + '</td>' +
+          '<td class="py-1.5 px-2 text-center">' +
+            '<button data-remove="' + i + '" title="Remove this plan" ' +
+            'class="text-slate-400 hover:text-red-600 font-bold px-1">✕</button></td>' +
+        '</tr>';
+      });
+
+      body.innerHTML = html + '</tbody></table>';
+      Array.prototype.forEach.call(body.querySelectorAll('[data-remove]'), function (btn) {
+        btn.onclick = function () { removePlanRow(Number(btn.dataset.remove)); };
+      });
+    }
+
+    function readPlansRows() {
+      var body = $('plans-body');
+      if (!body) return;
+      Array.prototype.forEach.call(body.querySelectorAll('[data-plan]'), function (input) {
+        var i = Number(input.dataset.plan);
+        if (!draftPlans[i]) return;
+        draftPlans[i][input.dataset.field] = input.value.trim();
+      });
+    }
+
+    function savePlans() {
+      readPlansRows();
+      var cleaned = draftPlans.filter(function (p) { return p.url !== ''; });
+      closePlansModal();
+
+      if (!hasBackend()) {
+        showToast('The registry is stored by the Apps Script web app.', 'error');
+        return;
+      }
+      updateStatus('Saving plans…', 'syncing');
+      google.script.run
+        .withSuccessHandler(function () { loadPortfolio(); })
+        .withFailureHandler(function (err) {
+          updateStatus('Save failed', 'error');
+          console.error('savePortfolioPlans failed:', err);
+          showToast('Could not save the plan list.', 'error');
+        })
+        .savePortfolioPlans(cleaned);
+    }
+
+    function showModal(id) {
+      var m = $(id);
+      if (!m) return;
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+    function hideModal(id) {
+      var m = $(id);
+      if (!m) return;
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    /* ================================================================
+     * View controls
+     * ================================================================ */
+
+    function toggleCompact(on) {
+      state.compact = !!on;
+      document.body.classList.toggle('compact', state.compact);
+      storageSet('compact', state.compact ? '1' : '0');
+      renderRows();
+    }
+
+    function toggleGates(on) {
+      state.showGates = !!on;
+      document.body.classList.toggle('hide-gates', !state.showGates);
+      storageSet('show_gates', state.showGates ? '1' : '0');
+      renderGates();
+    }
+
+    function setZoom(dayWidth) {
+      var container = $('canvas-container');
+      var anchor = container ? (container.scrollLeft + container.clientWidth / 2) / state.dayWidth : 0;
+      state.dayWidth = clamp(dayWidth, 0.1, 3);
+      var slider = $('zoom-slider');
+      if (slider) slider.value = state.dayWidth;
+      storageSet('day_width', state.dayWidth);
+      render();
+      if (container) container.scrollLeft = Math.max(0, anchor * state.dayWidth - container.clientWidth / 2);
+    }
+
+    function zoomToFit() {
+      var container = $('canvas-container');
+      if (!container || !state.totalDays) return;
+      setZoom((container.clientWidth - 24) / state.totalDays);
+      container.scrollLeft = 0;
+    }
+
+    function applySearch(term) {
+      state.searchTerm = String(term || '').trim().toLowerCase();
+      renderRows();
+    }
+
+    /* ================================================================
+     * Demo data, for opening the file outside Apps Script
+     * ================================================================ */
+
+    function loadDemo() {
+      var y = new Date().getFullYear();
+      var iso = function (yy, m, d) { return toISO(new Date(yy, m, d)); };
+      var mk = function (id, subject, person, stages, tasks, gates) {
+        return { id: id, subject: subject, person: person, ok: true, error: '', sheetName: subject + ' sheet',
+                 stages: stages, yRows: [], tracks: [], gates: gates || [], tasks: tasks };
+      };
+      onPortfolioLoaded({ plans: [
+        mk('p1', 'Product X', 'A. Martin', ['Concept', 'Design'], [
+          { rowNum:2, trackId:'T1', stage:'Concept', unit:'Systems', title:'Requirements', amount:320, currency:'MH', consumed:280, start:iso(y,0,5), end:iso(y,2,27), comment:'' },
+          { rowNum:3, trackId:'T2', stage:'Design', unit:'Mechanical', title:'Architecture', amount:600, currency:'MH', consumed:120, start:iso(y,3,1), end:iso(y,7,30), comment:'' },
+          { rowNum:4, trackId:'T3', stage:'Design', unit:'Purchasing', title:'Tooling order', amount:48000, currency:'EUR', consumed:0, start:iso(y,5,1), end:iso(y,8,15), comment:'' }
+        ], [{ name:'SR1', date:iso(y,3,15), type:'sys_review', isHc:false }]),
+        mk('p2', 'Product X', 'S. Keller', ['Design'], [
+          { rowNum:2, trackId:'E1', stage:'Design', unit:'Electronics', title:'Board design', amount:480, currency:'MH', consumed:500, start:iso(y,2,1), end:iso(y,6,30), comment:'over budget' }
+        ]),
+        mk('p3', 'Platform Y', 'M. Okafor', ['Build', 'Validate'], [
+          { rowNum:2, trackId:'S1', stage:'Build', unit:'Software', title:'Firmware v1', amount:880, currency:'MH', consumed:300, start:iso(y,1,1), end:iso(y,6,30), comment:'' },
+          { rowNum:3, trackId:'S2', stage:'Validate', unit:'Quality', title:'Test campaign', amount:420, currency:'MH', consumed:0, start:iso(y,7,1), end:iso(y,10,30), comment:'' }
+        ], [{ name:'HC-R1', date:iso(y,6,15), type:'hc_review', isHc:true }])
+      ]});
+      updateStatus('Demo', '');
+      $('subtitle').innerText = 'Demo preview — the registry lives in the Apps Script web app';
+    }
+
+    /* ================================================================
+     * Boot
+     * ================================================================ */
+
+    window.loadPortfolio = loadPortfolio;
+    window.openPlansModal = openPlansModal;
+    window.closePlansModal = closePlansModal;
+    window.addPlanRow = addPlanRow;
+    window.savePlans = savePlans;
+    window.toggleCompact = toggleCompact;
+    window.toggleGates = toggleGates;
+    window.zoomToFit = zoomToFit;
+    window.collapseAll = collapseAll;
+
+    function boot() {
+      state.dayWidth = clamp(parseFloat(storageGet('day_width', '0.5')) || 0.5, 0.1, 3);
+      state.compact = storageGet('compact', '0') === '1';
+      state.showGates = storageGet('show_gates', '1') === '1';
+      try {
+        var saved = JSON.parse(storageGet('collapsed', '[]'));
+        if (Array.isArray(saved)) state.collapsed = new Set(saved);
+      } catch (e) { /* ignore */ }
+
+      $('zoom-slider').value = state.dayWidth;
+      $('compact-toggle').checked = state.compact;
+      document.body.classList.toggle('compact', state.compact);
+      $('gates-toggle').checked = state.showGates;
+      document.body.classList.toggle('hide-gates', !state.showGates);
+
+      $('zoom-slider').addEventListener('input', function (e) { setZoom(parseFloat(e.target.value)); });
+      var debounce = null;
+      $('search-input').addEventListener('input', function (e) {
+        var v = e.target.value;
+        clearTimeout(debounce);
+        debounce = setTimeout(function () { applySearch(v); }, 160);
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') closePlansModal();
+      });
+      window.addEventListener('resize', function () { renderRows(); });
+
+      loadPortfolio();
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+    else boot();
+  })();
+  </script>
+</body>
+</html>

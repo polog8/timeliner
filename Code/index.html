@@ -234,6 +234,38 @@
     .task-bar:hover { box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15); z-index: 5; }
     .task-bar.dragging { opacity: 0.92; cursor: grabbing; z-index: 8 !important; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28); }
     .task-bar.search-dim { opacity: 0.2; }
+    .task-bar.selected { box-shadow: 0 0 0 2px #0f172a, 0 0 0 4px rgba(15, 23, 42, 0.25); z-index: 7; }
+    .task-bar.selected::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: rgba(15, 23, 42, 0.12);
+      pointer-events: none;
+    }
+    /* Progress actually booked against a deliverable, drawn inside the bar so
+       it reads against the planned width rather than next to it. */
+    .task-progress {
+      position: absolute; left: 0; top: 0; bottom: 0;
+      background: rgba(255, 255, 255, 0.42);
+      border-right: 1px solid rgba(15, 23, 42, 0.35);
+      pointer-events: none;
+    }
+    .task-progress.over { background: rgba(127, 29, 29, 0.35); border-right-color: #7f1d1d; }
+    body:not(.show-progress) .task-progress { display: none; }
+
+    /* Drop line shown when a drag hovers the seam between two tracks. */
+    .track-seam {
+      position: absolute; left: 0; right: 0; height: 0;
+      border-top: 3px dashed #2563eb;
+      z-index: 30; pointer-events: none;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.8);
+    }
+    .track-seam::after {
+      content: 'New track here';
+      position: sticky; left: 12px;
+      display: inline-block; transform: translateY(-50%);
+      background: #2563eb; color: #fff; font-size: 9px; font-weight: 800;
+      padding: 1px 6px; border-radius: 3px; white-space: nowrap;
+    }
     .task-bar.search-hit { box-shadow: 0 0 0 2px #f59e0b, 0 2px 6px rgba(0, 0, 0, 0.2); z-index: 6; }
 
     .task-bar.zero-mh {
@@ -407,6 +439,11 @@
         <span>⚠️</span><span id="collision-count">0</span><span>Collisions</span>
       </button>
 
+      <button id="selection-badge" type="button" onclick="clearSelection()" title="Clear the selection (Esc). Drag any selected bar to move them all."
+              class="hidden items-center gap-1.5 bg-slate-800 text-white border border-slate-900 px-3 py-1.5 rounded-full font-bold text-xs hover:bg-slate-900 transition-colors">
+        <span id="selection-count">0</span><span>selected</span><span class="opacity-60">✕</span>
+      </button>
+
       <div class="relative flex items-center">
         <button onclick="toggleViewMenu()" title="Display options"
                 class="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 px-2.5 py-1.5 rounded-md font-bold text-xs flex items-center gap-1.5 transition-colors">
@@ -425,6 +462,11 @@
           <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer hover:text-slate-900">
             <input type="checkbox" id="gates-toggle" onchange="toggleGatesVisible(this.checked)" checked class="accent-blue-600 cursor-pointer">
             <span>Show gates</span>
+          </label>
+          <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer hover:text-slate-900"
+                 title="Fill each bar in proportion to the effort booked against it">
+            <input type="checkbox" id="progress-toggle" onchange="toggleProgressVisible(this.checked)" checked class="accent-blue-600 cursor-pointer">
+            <span>Show booked effort</span>
           </label>
           <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer hover:text-slate-900"
                  title="Draw where each deliverable sat when the baseline was captured">
@@ -457,9 +499,12 @@
             </div>
             <button onclick="scrollToToday()" class="px-2 py-1 bg-teal-50 hover:bg-teal-100 text-teal-800 rounded text-[11px] font-bold">Jump to today</button>
           </div>
-          <div class="pt-1.5 border-t border-slate-100">
+          <div class="pt-1.5 border-t border-slate-100 flex flex-col gap-1.5">
             <button onclick="exportPlanCsv()" class="w-full px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-[11px] font-bold">
               ⬇ Export plan (CSV)
+            </button>
+            <button onclick="openPortfolio()" class="w-full px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded text-[11px] font-bold">
+              🗂 Portfolio (all plans)
             </button>
           </div>
         </div>
@@ -506,6 +551,10 @@
         <input type="range" id="zoom-slider" min="0.4" max="8" step="0.1" value="1.0" aria-label="Timeline zoom" class="w-16 accent-blue-600 cursor-pointer">
       </div>
 
+      <button onclick="openTimesheetModal()" title="Book the effort actually spent (B)"
+              class="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 px-2.5 py-1.5 rounded-md font-bold text-xs flex items-center gap-1.5 transition-colors">
+        ⏱ Book
+      </button>
       <button id="add-task-btn" onclick="openNewTaskModal()" title="Add a deliverable (N). You can also double-click an empty spot on a track."
               class="bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 rounded-md font-semibold text-xs flex items-center gap-1.5 transition-colors shadow-sm">＋ New</button>
       <button onclick="toggleSummaryPanel(true)" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-md font-semibold text-xs flex items-center gap-1.5 transition-colors shadow-sm">📊 Summary</button>
@@ -636,6 +685,10 @@
           <input type="number" id="task-amount-input" min="0" step="any" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs outline-none focus:border-blue-600">
         </div>
         <div class="flex flex-col gap-1">
+          <label for="task-consumed-input" class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Booked so far</label>
+          <input type="number" id="task-consumed-input" min="0" step="any" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs outline-none focus:border-blue-600">
+        </div>
+        <div class="flex flex-col gap-1">
           <label for="task-currency-input" class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Measured in</label>
           <select id="task-currency-input" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs outline-none focus:border-blue-600">
             <option value="MH">Man-hours (Mh)</option>
@@ -660,13 +713,47 @@
         <div id="task-modal-error" class="col-span-2 text-red-600 font-semibold text-xs hidden"></div>
       </div>
       <div class="flex justify-between items-center gap-2 pt-3 border-t border-slate-100">
-        <button id="task-delete-btn" onclick="deleteTaskFromModal()"
-                class="px-3 py-1.5 border border-red-200 text-red-600 hover:bg-red-50 rounded-lg font-semibold text-xs transition-colors">
-          Remove from chart
-        </button>
+        <div class="flex gap-2">
+          <button id="task-delete-btn" onclick="deleteTaskFromModal()"
+                  class="px-3 py-1.5 border border-red-200 text-red-600 hover:bg-red-50 rounded-lg font-semibold text-xs transition-colors">
+            Remove from chart
+          </button>
+          <button id="task-baseline-btn" onclick="baselineTaskFromModal()"
+                  class="px-3 py-1.5 border border-slate-300 text-slate-700 hover:bg-slate-50 rounded-lg font-semibold text-xs transition-colors">
+            Add to baseline
+          </button>
+        </div>
         <div class="flex gap-2">
           <button onclick="closeTaskModal()" class="px-3 py-1.5 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg font-semibold text-xs transition-colors">Cancel</button>
           <button id="task-save-btn" onclick="saveTaskModal()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold text-xs transition-colors shadow-sm">Save to sheet</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Timesheet ================= -->
+  <div id="timesheet-modal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="timesheet-title">
+    <div class="bg-white rounded-xl w-[760px] max-w-[94vw] max-h-[85vh] flex flex-col p-5 shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+        <h3 id="timesheet-title" class="text-base font-bold text-slate-800">Book effort spent</h3>
+        <button onclick="closeTimesheetModal()" class="text-slate-400 hover:text-slate-600 font-bold px-2 py-1 rounded" aria-label="Close">✕</button>
+      </div>
+      <p class="text-[11px] text-slate-500 pt-3 shrink-0">
+        Enter the <strong>total</strong> hours booked against each deliverable since it started — not what
+        you spent this week. Leave a field untouched to keep its current figure.
+      </p>
+      <div class="flex items-center gap-2 py-2 shrink-0">
+        <label class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
+          <input type="checkbox" id="timesheet-scope" onchange="renderTimesheetRows()" checked class="accent-blue-600 cursor-pointer">
+          <span>Only deliverables under way or finished</span>
+        </label>
+      </div>
+      <div id="timesheet-body" class="py-1 overflow-y-auto flex-1 text-xs"></div>
+      <div class="flex justify-between items-center gap-2 pt-3 border-t border-slate-100 shrink-0">
+        <span id="timesheet-summary" class="text-[11px] text-slate-500"></span>
+        <div class="flex gap-2">
+          <button onclick="closeTimesheetModal()" class="px-3 py-1.5 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg font-semibold text-xs transition-colors">Cancel</button>
+          <button onclick="saveTimesheet()" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold text-xs transition-colors shadow-sm">Save bookings</button>
         </div>
       </div>
     </div>
@@ -821,6 +908,10 @@
       capacity: [],
       baseline: { capturedAt: '', items: [] },
       baselineIndex: {},
+      tracks: [],
+      trackIndex: {},
+      selection: new Set(),
+      showProgress: true,
       showBaseline: true,
       autoRefreshSeconds: 0,
       autoRefreshTimer: null,
@@ -1328,6 +1419,7 @@
           amount: amount,
           currency: isEuro ? 'EUR' : 'MH',
           mh: isEuro ? 0 : amount,
+          consumed: typeof t.consumed === 'number' ? t.consumed : parseAmount(t.consumed),
           start: parseDateValue(t.start),
           end: parseDateValue(t.end),
           comment: t.comment || ''
@@ -1389,10 +1481,20 @@
         }).filter(function (b) { return isValidDate(b.start) && isValidDate(b.end); })
       };
 
+      var tracks = (data.tracks || []).map(function (t, i) {
+        return {
+          trackId: String(t.trackId || '').trim(),
+          label: String(t.label || '').trim(),
+          order: typeof t.order === 'number' ? t.order : (i + 1) * 10,
+          stage: String(t.stage || '').trim()
+        };
+      }).filter(function (t) { return t.trackId !== ''; });
+
       return {
         tasks: tasks,
         gates: gates,
         yTracks: yTracks,
+        tracks: tracks,
         units: units,
         stages: (data.stages || []).slice(),
         trackStageMap: data.trackStageMap || {},
@@ -1412,6 +1514,9 @@
       state.yTracks = parsed.yTracks;
       state.gates = parsed.gates;
       state.capacity = parsed.capacity;
+      state.tracks = parsed.tracks;
+      state.trackIndex = {};
+      parsed.tracks.forEach(function (t) { state.trackIndex[t.trackId] = t; });
       state.baseline = parsed.baseline;
       state.baselineIndex = {};
       parsed.baseline.items.forEach(function (b) { state.baselineIndex[b.rowNum] = b; });
@@ -1589,13 +1694,16 @@
       var parts = [];
       source.tasks.forEach(function (t) {
         parts.push(t.rowNum, t.trackId, t.stage, t.unit, t.title, t.amount, t.currency,
-                   toISO(t.start), toISO(t.end), t.comment);
+                   t.consumed, toISO(t.start), toISO(t.end), t.comment);
       });
       source.gates.forEach(function (g) {
         parts.push(g.sheetName, g.rowNum, g.name, toISO(g.date), g.type);
       });
       (source.capacity || []).forEach(function (c) {
         parts.push(c.unit, toISO(c.from), toISO(c.to), c.fte);
+      });
+      (source.tracks || []).forEach(function (t) {
+        parts.push('@', t.trackId, t.label, t.order, t.stage);
       });
       var bl = source.baseline || { capturedAt: '', items: [] };
       parts.push('#', bl.capturedAt, (bl.items || []).length);
@@ -2537,6 +2645,7 @@
       if (state.searchTerm) {
         bar.classList.add(matchesSearch(task, state.searchTerm) ? 'search-hit' : 'search-dim');
       }
+      if (isSelected(task)) bar.classList.add('selected');
 
       var amountLabel = isEuro
         ? 'EUR ' + formatNumber(task.amount)
@@ -2552,16 +2661,24 @@
       var titleFits = titleWidth <= innerWidth;
       var amountFits = titleFits && amountLabel && (titleWidth + amountWidth) <= innerWidth;
 
+      // Booked effort, drawn as a fill inside the planned width.
+      var progressHtml = '';
+      if (!isEuro && task.amount > 0 && task.consumed > 0) {
+        var pct = Math.min(1, task.consumed / task.amount);
+        progressHtml = '<div class="task-progress' + (task.consumed > task.amount ? ' over' : '') +
+          '" style="width:' + (pct * 100).toFixed(1) + '%"></div>';
+      }
+
       var outsideLabel = null;
       if (titleFits) {
-        bar.innerHTML = '<div class="resize-handle left"></div>' +
+        bar.innerHTML = progressHtml + '<div class="resize-handle left"></div>' +
           '<span class="task-title">' + escapeHtml(titleText) + '</span>' +
           (amountFits ? '<span class="task-amount">' + escapeHtml(amountLabel) + '</span>' : '') +
           '<div class="resize-handle right"></div>';
       } else {
         // Too narrow: leave the bar bare and put the text beside it, where it
         // can be read in full.
-        bar.innerHTML = '<div class="resize-handle left"></div>' +
+        bar.innerHTML = progressHtml + '<div class="resize-handle left"></div>' +
           '<div class="resize-handle right"></div>';
         outsideLabel = buildOutsideLabel(task, titleText, amountLabel, widthPx, isCollided, neighbours);
       }
@@ -2859,11 +2976,21 @@
       // a slightly shaky click from nudging a deliverable by a day.
       var DRAG_THRESHOLD_PX = 4;
       var dragActive = false;
+      var group = [task];
+      var groupOrigins = [];
+      var seamIndex = -1;
 
       barEl.addEventListener('mousedown', function (e) {
         if (state.readOnly || e.button !== 0) return;
         e.stopPropagation();
         e.preventDefault();
+
+        // A modified click is a selection gesture, never the start of a drag.
+        if (e.ctrlKey || e.metaKey || e.shiftKey) {
+          e.preventDefault();
+          toggleSelection(task, e.shiftKey ? 'range' : 'add');
+          return;
+        }
 
         var hasHandles = !barEl.classList.contains('no-handles');
         if (hasHandles && e.target.classList.contains('left')) mode = 'resize-left';
@@ -2876,6 +3003,10 @@
         initialWidth = parseFloat(barEl.style.width) || state.dayWidth;
         previous = { start: task.start, end: task.end, trackId: task.trackId };
         dropTrackId = task.trackId;
+        // Captured once: the whole group moves by the same number of days, so
+        // the spacing inside the block is preserved.
+        group = (mode === 'drag') ? tasksToMoveWith(task) : [task];
+        groupOrigins = group.map(function (t) { return { task: t, start: t.start, end: t.end, trackId: t.trackId }; });
 
         dragActive = false;
         hideTooltip();
@@ -2929,11 +3060,34 @@
         if (mode === 'drag') {
           // Follow the pointer vertically too, and light up the row it is over.
           barEl.style.transform = 'translateY(' + (e.clientY - startY) + 'px)';
-          var row = rowUnderPointer(e.clientX, e.clientY);
-          var newTrack = row ? row.dataset.trackId : null;
-          if (newTrack !== dropTrackId) {
-            highlightDropRow(row);
-            dropTrackId = newTrack || task.trackId;
+
+          // Near the seam between two rows the drop creates a NEW track there
+          // instead of joining either neighbour.
+          var seam = seamUnderPointer(e.clientX, e.clientY);
+          if (seam.index !== seamIndex) {
+            seamIndex = seam.index;
+            showTrackSeam(seam);
+          }
+          if (seam.index === -1) {
+            var row = rowUnderPointer(e.clientX, e.clientY);
+            var newTrack = row ? row.dataset.trackId : null;
+            if (newTrack !== dropTrackId) {
+              highlightDropRow(row);
+              dropTrackId = newTrack || task.trackId;
+            }
+          } else {
+            highlightDropRow(null);
+            dropTrackId = null;
+          }
+
+          // Drag the rest of the selection along, as ghosts.
+          if (group.length > 1) {
+            var shiftDays = offsetDays - Math.round(dateToX(task.start) / state.dayWidth);
+            groupOrigins.forEach(function (g) {
+              if (g.task === task) return;
+              var el = document.querySelector('[data-task-id="' + g.task.id + '"]');
+              if (el) el.style.transform = 'translateX(' + (shiftDays * state.dayWidth) + 'px)';
+            });
           }
         }
 
@@ -2960,27 +3114,146 @@
         mode = null;
         dragActive = false;
 
-        // A press that never crossed the threshold is a click, not a move.
-        if (!moved) return;
+        // A press that never crossed the threshold is a click, not a move: it
+        // picks the deliverable, which is what Shift-click then extends from.
+        if (!moved) {
+          if (wasDragging) toggleSelection(task, 'single');
+          return;
+        }
+
+        var droppedOnSeam = wasDragging && seamIndex !== -1;
+        var seamAt = seamIndex;
+        seamIndex = -1;
+        showTrackSeam({ index: -1 });
+        groupOrigins.forEach(function (g) {
+          var el = document.querySelector('[data-task-id="' + g.task.id + '"]');
+          if (el) el.style.transform = '';
+        });
 
         var offsetDays = Math.round((parseFloat(barEl.style.left) || 0) / state.dayWidth);
         var durationDays = Math.max(1, Math.round((parseFloat(barEl.style.width) || 0) / state.dayWidth));
         var newStart = addDays(state.minDate, offsetDays);
         var newEnd = addDays(newStart, durationDays - 1);
         var newTrack = (wasDragging && dropTrackId) ? dropTrackId : previous.trackId;
+        var shiftDays = daysBetween(previous.start, newStart);
 
-        var sameDates = toISO(newStart) === toISO(previous.start) && toISO(newEnd) === toISO(previous.end);
-        if (sameDates && newTrack === previous.trackId) return;
+        var sameDates = shiftDays === 0 && toISO(newEnd) === toISO(previous.end);
+        if (!droppedOnSeam && sameDates && newTrack === previous.trackId) return;
         if (!ensureWritable()) {
           renderPlanner();
           return;
         }
 
-        if (newTrack !== previous.trackId) {
+        if (droppedOnSeam) {
+          insertTaskIntoNewTrack(task, newStart, newEnd, seamAt, previous);
+        } else if (group.length > 1 && mode !== 'resize-left' && mode !== 'resize-right') {
+          applyGroupMove(groupOrigins, shiftDays, newTrack !== previous.trackId ? newTrack : null, task, newEnd);
+        } else if (newTrack !== previous.trackId) {
           applyTaskMove(task, newStart, newEnd, newTrack, previous);
         } else {
           applyTaskDates(task, newStart, newEnd, previous);
         }
+      }
+    }
+
+    /* ================================================================
+     * Selection
+     *
+     * Ctrl/Cmd-click adds to the selection, Shift-click extends it over the
+     * rows in between. Dragging any selected bar moves the whole selection
+     * together, keeping the relative spacing - which is the point: a block of
+     * work slips as a block, not one deliverable at a time.
+     * ================================================================ */
+
+    var lastSelectedId = null;
+
+    function isSelected(task) { return state.selection.has(task.id); }
+
+    /**
+     * Repaints the selection without rebuilding the rows. Rebuilding would
+     * replace the bar between the two clicks of a double-click, so the second
+     * click would land on a fresh element and the editor would never open.
+     */
+    function applySelectionStyles() {
+      var bars = document.querySelectorAll('#rows-layer .task-bar');
+      Array.prototype.forEach.call(bars, function (el) {
+        el.classList.toggle('selected', state.selection.has(el.dataset.taskId));
+      });
+    }
+
+    function clearSelection() {
+      if (!state.selection.size) return;
+      state.selection.clear();
+      lastSelectedId = null;
+      applySelectionStyles();
+      updateSelectionBadge();
+    }
+
+    function toggleSelection(task, mode) {
+      if (mode === 'range' && lastSelectedId) {
+        var ordered = visibleTasksInOrder();
+        var from = ordered.findIndex(function (t) { return t.id === lastSelectedId; });
+        var to = ordered.findIndex(function (t) { return t.id === task.id; });
+        if (from !== -1 && to !== -1) {
+          var lo = Math.min(from, to);
+          var hi = Math.max(from, to);
+          for (var i = lo; i <= hi; i++) state.selection.add(ordered[i].id);
+        }
+      } else if (mode === 'add') {
+        if (state.selection.has(task.id)) state.selection.delete(task.id);
+        else state.selection.add(task.id);
+        lastSelectedId = task.id;
+      } else {
+        // Idempotent on purpose: a double-click is two clicks, and the second
+        // one must not undo what the first selected before the editor opens.
+        state.selection.clear();
+        state.selection.add(task.id);
+        lastSelectedId = task.id;
+      }
+      applySelectionStyles();
+      updateSelectionBadge();
+    }
+
+    /** Visible deliverables in drawing order: by track, then by start. */
+    function visibleTasksInOrder() {
+      var byTrack = {};
+      getActiveTasks().forEach(function (t) {
+        (byTrack[t.trackId] = byTrack[t.trackId] || []).push(t);
+      });
+      var out = [];
+      state.yTracks.forEach(function (trackId) {
+        (byTrack[trackId] || []).slice()
+          .sort(function (a, b) { return a.start - b.start; })
+          .forEach(function (t) { out.push(t); });
+      });
+      return out;
+    }
+
+    /** The deliverables a drag should move: the selection, or just this one. */
+    function tasksToMoveWith(task) {
+      if (!state.selection.size || !isSelected(task)) return [task];
+      var picked = [];
+      state.tasks.forEach(function (t) { if (state.selection.has(t.id)) picked.push(t); });
+      return picked.length ? picked : [task];
+    }
+
+    function selectAllVisible() {
+      state.selection = new Set(getActiveTasks().map(function (t) { return t.id; }));
+      applySelectionStyles();
+      updateSelectionBadge();
+    }
+
+    function updateSelectionBadge() {
+      var badge = $('selection-badge');
+      var count = $('selection-count');
+      if (!badge || !count) return;
+      if (state.selection.size > 1) {
+        badge.classList.remove('hidden');
+        badge.classList.add('flex');
+        count.innerText = state.selection.size;
+      } else {
+        badge.classList.add('hidden');
+        badge.classList.remove('flex');
       }
     }
 
@@ -2999,6 +3272,172 @@
       if (highlightedRow && highlightedRow !== row) highlightedRow.classList.remove('drop-target');
       if (row) row.classList.add('drop-target');
       highlightedRow = row;
+    }
+
+    /* ----------------------------------------------------------------
+     * Dropping between two tracks
+     * ---------------------------------------------------------------- */
+
+    var SEAM_GRAB_PX = 7;
+
+    /**
+     * Is the pointer close enough to the seam between two drawn track rows?
+     * Returns the index of the row the new track would be inserted BEFORE,
+     * or -1 when the pointer is comfortably inside a row.
+     */
+    function seamUnderPointer(clientX, clientY) {
+      var rows = Array.prototype.slice.call(document.querySelectorAll('#rows-layer .grid-row'));
+      if (!rows.length) return { index: -1 };
+      for (var i = 0; i < rows.length; i++) {
+        var rect = rows[i].getBoundingClientRect();
+        if (clientX < rect.left || clientX > rect.right) continue;
+        if (Math.abs(clientY - rect.top) <= SEAM_GRAB_PX) return { index: i, row: rows[i], edge: 'top' };
+        if (Math.abs(clientY - rect.bottom) <= SEAM_GRAB_PX) return { index: i + 1, row: rows[i], edge: 'bottom' };
+      }
+      return { index: -1 };
+    }
+
+    var seamEl = null;
+    function showTrackSeam(seam) {
+      if (!seamEl) {
+        seamEl = document.createElement('div');
+        seamEl.className = 'track-seam';
+      }
+      if (!seam || seam.index === -1) {
+        if (seamEl.parentNode) seamEl.parentNode.removeChild(seamEl);
+        return;
+      }
+      var layer = $('rows-layer');
+      var layerRect = layer.getBoundingClientRect();
+      var rowRect = seam.row.getBoundingClientRect();
+      var y = (seam.edge === 'top' ? rowRect.top : rowRect.bottom) - layerRect.top;
+      seamEl.style.top = y + 'px';
+      layer.appendChild(seamEl);
+    }
+
+    /** The track drawn at a given row index, or null past the end. */
+    function trackAtRowIndex(index) {
+      var rows = document.querySelectorAll('#rows-layer .grid-row');
+      if (index < 0 || index >= rows.length) return null;
+      return rows[index].dataset.trackId || null;
+    }
+
+    /**
+     * Creates a track positioned between the two the pointer was hovering and
+     * moves the deliverable into it. The order value is the midpoint of its
+     * neighbours', so neither of them has to be renumbered - which is what
+     * keeps the baseline pointing at the same tracks it was captured against.
+     */
+    function insertTaskIntoNewTrack(task, newStart, newEnd, seamAt, previous) {
+      var above = trackAtRowIndex(seamAt - 1);
+      var below = trackAtRowIndex(seamAt);
+      var orderAbove = trackOrderOf(above);
+      var orderBelow = trackOrderOf(below);
+      var order;
+      if (orderAbove === null && orderBelow === null) order = 10;
+      else if (orderAbove === null) order = orderBelow - 10;
+      else if (orderBelow === null) order = orderAbove + 10;
+      else order = (orderAbove + orderBelow) / 2;
+
+      var suggested = suggestTrackId();
+      var label = window.prompt(
+        'Name for the new track, inserted ' +
+        (above ? 'after ' + above : 'at the top') +
+        (below ? ' and before ' + below : '') + ':', suggested);
+      if (label === null) {
+        renderPlanner();
+        return;
+      }
+      var trackId = String(label).trim() || suggested;
+
+      var stage = (above && state.trackStageMap[above]) || (below && state.trackStageMap[below]) || task.stage || '';
+      var before = { start: previous.start, end: previous.end, trackId: previous.trackId, stage: task.stage };
+      var after = { start: newStart, end: newEnd, trackId: trackId, stage: stage };
+
+      state.tracks.push({ trackId: trackId, label: '', order: order, stage: stage });
+      state.trackIndex[trackId] = state.tracks[state.tracks.length - 1];
+      insertTrackIntoOrder(trackId, seamAt);
+
+      applyTaskPatch(task, after);
+      var entry = { kind: 'details', taskId: task.id, rowNum: task.rowNum, before: before, after: after };
+      pushHistory(entry);
+      refreshAfterEdit();
+
+      syncTrackToBackend(trackId, { order: order, stage: stage });
+      syncTaskFieldsToBackend(task, after, entry, before);
+      showFloatingToast('New track “' + trackId + '” created' + (above ? ' after ' + above : ''), 'success');
+    }
+
+    function trackOrderOf(trackId) {
+      if (!trackId) return null;
+      var declared = state.trackIndex[trackId];
+      if (declared && typeof declared.order === 'number') return declared.order;
+      // Undeclared tracks sit after the declared ones, spaced by tens.
+      var pos = state.yTracks.indexOf(trackId);
+      return pos === -1 ? null : (1000 + pos * 10);
+    }
+
+    function insertTrackIntoOrder(trackId, index) {
+      if (state.yTracks.indexOf(trackId) !== -1) return;
+      state.yTracks.splice(Math.max(0, Math.min(index, state.yTracks.length)), 0, trackId);
+    }
+
+    function suggestTrackId() {
+      var n = 1;
+      while (state.yTracks.indexOf('TRK-' + n) !== -1 || state.trackIndex['TRK-' + n]) n++;
+      return 'TRK-' + n;
+    }
+
+    function syncTrackToBackend(trackId, fields) {
+      callBackend('upsertTrack', [trackId, fields, state.connectedSheetId],
+        function () { updateStatus('Connected', 'connected'); },
+        function (err) {
+          console.error('upsertTrack failed:', err);
+          showFloatingToast('The track was not saved to the tracks tab.', 'error');
+        });
+    }
+
+    /* ----------------------------------------------------------------
+     * Moving a whole selection
+     * ---------------------------------------------------------------- */
+
+    /**
+     * Shifts every selected deliverable by the same number of days. Only the
+     * bar actually dragged may change track, so a block keeps its shape.
+     */
+    function applyGroupMove(origins, shiftDays, newTrackId, draggedTask, draggedEnd) {
+      if (!shiftDays && !newTrackId) return;
+
+      var before = origins.map(function (g) {
+        return { rowNum: g.task.rowNum, start: g.start, end: g.end };
+      });
+      var after = [];
+
+      origins.forEach(function (g) {
+        g.task.start = addDays(g.start, shiftDays);
+        g.task.end = (g.task === draggedTask && draggedEnd) ? draggedEnd : addDays(g.end, shiftDays);
+        after.push({ rowNum: g.task.rowNum, start: g.task.start, end: g.task.end });
+      });
+
+      if (newTrackId && draggedTask) {
+        applyTaskPatch(draggedTask, { trackId: newTrackId, stage: state.trackStageMap[newTrackId] || draggedTask.stage });
+      }
+
+      var entry = { kind: 'batch', before: before, after: after };
+      pushHistory(entry);
+      refreshAfterEdit();
+      syncBatchDatesToBackend(after.map(function (m) {
+        return { rowNum: m.rowNum, start: toISO(m.start), end: toISO(m.end) };
+      }), origins.length + ' deliverables moved', entry, before);
+      if (newTrackId && draggedTask) {
+        syncTrackFieldOnly(draggedTask, newTrackId);
+      }
+    }
+
+    function syncTrackFieldOnly(task, trackId) {
+      callBackend('updateTaskFields', [task.rowNum, { trackId: trackId }, state.connectedSheetId],
+        function () { updateStatus('Connected', 'connected'); },
+        function (err) { console.error('track write failed:', err); });
     }
 
     /**
@@ -3424,7 +3863,8 @@
       callBackend('updateTaskFields', [task.rowNum, {
         title: form.title, trackId: form.trackId, stage: form.stage,
         start: toISO(form.start), end: toISO(form.end), comment: form.comment,
-        unit: form.unit, currency: form.currency === 'EUR' ? 'EUR' : '', amount: form.amount
+        unit: form.unit, currency: form.currency === 'EUR' ? 'EUR' : '', amount: form.amount,
+        consumed: form.consumed
       }, state.connectedSheetId],
         function () {
           updateStatus('Connected', 'connected');
@@ -3542,6 +3982,12 @@
         amountLine = 'Effort: <strong>' + formatNumber(amount) + ' Mh</strong> (~' +
           (amount / HOURS_PER_FTE_YEAR).toFixed(2) + ' FTE-yr)<br/>' +
           'Density: <strong>' + (amount > 0 ? (amount / duration).toFixed(1) : '0.0') + ' Mh/day</strong><br/>';
+        if (task.consumed > 0 || amount > 0) {
+          var pctDone = amount > 0 ? Math.round((task.consumed / amount) * 100) : 0;
+          amountLine += 'Booked: <strong>' + formatNumber(task.consumed || 0) + ' Mh</strong>' +
+            (amount > 0 ? ' (' + pctDone + '% of plan' +
+              (task.consumed > amount ? ', <span style="color:#fca5a5">over</span>' : '') + ')' : '') + '<br/>';
+        }
       }
 
       tooltip.innerHTML = '<strong>' + escapeHtml(task.title) + '</strong>' +
@@ -3603,6 +4049,32 @@
       document.body.classList.toggle('show-baseline', state.showBaseline);
       storageSet('show_baseline', state.showBaseline ? '1' : '0');
       if (state.minDate) renderTasksAndTracks();
+    }
+
+    function toggleProgressVisible(checked) {
+      state.showProgress = !!checked;
+      document.body.classList.toggle('show-progress', state.showProgress);
+      storageSet('show_progress', state.showProgress ? '1' : '0');
+    }
+
+    /** Opens the read-only portfolio page served by the same web app. */
+    function openPortfolio() {
+      if (!hasBackend()) {
+        showFloatingToast('The portfolio page is served by the Apps Script web app.', 'error');
+        return;
+      }
+      google.script.run
+        .withSuccessHandler(function (url) {
+          if (!url) {
+            showFloatingToast('Could not work out the web app URL.', 'error');
+            return;
+          }
+          window.open(url + (url.indexOf('?') === -1 ? '?' : '&') + 'page=portfolio', '_blank');
+        })
+        .withFailureHandler(function () {
+          showFloatingToast('Could not work out the web app URL.', 'error');
+        })
+        .getWebAppUrl();
     }
 
     function toggleGatesVisible(checked) {
@@ -3772,6 +4244,14 @@
       $('task-modal-title').innerText = creating ? 'New deliverable' : 'Edit deliverable';
       $('task-save-btn').innerText = creating ? 'Add to sheet' : 'Save to sheet';
       $('task-delete-btn').classList.toggle('hidden', creating);
+      var inBaseline = !creating && !!state.baselineIndex[base.rowNum];
+      var baselineBtn = $('task-baseline-btn');
+      baselineBtn.classList.toggle('hidden', creating);
+      baselineBtn.disabled = inBaseline;
+      baselineBtn.innerText = inBaseline ? 'Already in baseline' : 'Add to baseline';
+      baselineBtn.title = inBaseline
+        ? 'This deliverable is already part of the committed plan.'
+        : 'Freeze this deliverable at its current dates, leaving every other baseline entry untouched.';
 
       $('task-title-input').value = base.title || '';
       $('task-track-input').value = base.trackId || '';
@@ -3780,6 +4260,7 @@
       $('task-end-input').value = base.end ? toISO(base.end) : '';
       $('task-comment-input').value = base.comment || '';
       $('task-amount-input').value = base.amount === undefined ? '' : base.amount;
+      $('task-consumed-input').value = base.consumed === undefined ? '' : base.consumed;
       $('task-currency-input').value = base.currency === 'EUR' ? 'EUR' : 'MH';
       $('task-unit-input').value = base.unit || '';
 
@@ -3854,17 +4335,20 @@
       var currency = $('task-currency-input').value === 'EUR' ? 'EUR' : 'MH';
       var rawAmount = $('task-amount-input').value.trim();
       var amount = rawAmount === '' ? 0 : Number(rawAmount);
+      var rawConsumed = $('task-consumed-input').value.trim();
+      var consumed = rawConsumed === '' ? 0 : Number(rawConsumed);
 
       if (!title) { showTaskModalError('A title is required.'); return null; }
       if (!trackId) { showTaskModalError('A track is required.'); return null; }
       if (!start || !end) { showTaskModalError('Both dates must be valid.'); return null; }
       if (end < start) { showTaskModalError('The end date cannot precede the start date.'); return null; }
       if (!isFinite(amount) || amount < 0) { showTaskModalError('The amount must be a positive number.'); return null; }
+      if (!isFinite(consumed) || consumed < 0) { showTaskModalError('The booked effort must be a positive number.'); return null; }
 
       $('task-modal-error').classList.add('hidden');
       return {
         title: title, trackId: trackId, stage: stage, start: start, end: end,
-        comment: comment, unit: unit, currency: currency, amount: amount
+        comment: comment, unit: unit, currency: currency, amount: amount, consumed: consumed
       };
     }
 
@@ -3880,7 +4364,7 @@
     }
 
     function applyTaskEdit(task, form) {
-      var keys = ['title', 'trackId', 'stage', 'start', 'end', 'comment', 'unit', 'currency', 'amount'];
+      var keys = ['title', 'trackId', 'stage', 'start', 'end', 'comment', 'unit', 'currency', 'amount', 'consumed'];
       var before = {};
       keys.forEach(function (k) { before[k] = task[k]; });
 
@@ -3920,7 +4404,8 @@
       callBackend('addTask', [{
         title: form.title, trackId: form.trackId, stage: form.stage,
         start: toISO(form.start), end: toISO(form.end), comment: form.comment,
-        unit: form.unit, currency: form.currency === 'EUR' ? 'EUR' : '', amount: form.amount
+        unit: form.unit, currency: form.currency === 'EUR' ? 'EUR' : '', amount: form.amount,
+        consumed: form.consumed
       }, state.connectedSheetId],
         function (res) {
           updateStatus('Connected', 'connected');
@@ -3934,8 +4419,8 @@
           var task = {
             rowNum: rowNum, id: 'task_' + rowNum, trackId: form.trackId, stage: form.stage,
             unit: form.unit, title: form.title, amount: form.amount, currency: form.currency,
-            mh: form.currency === 'EUR' ? 0 : form.amount, start: form.start, end: form.end,
-            comment: form.comment
+            mh: form.currency === 'EUR' ? 0 : form.amount, consumed: form.consumed,
+            start: form.start, end: form.end, comment: form.comment
           };
           state.tasks.push(task);
           applyTaskPatch(task, {});
@@ -3972,6 +4457,187 @@
       refreshAfterEdit();
       syncTaskRemovalToBackend(task, entry);
       showFloatingToast('“' + task.title + '” removed from the chart — its row is kept in the sheet');
+    }
+
+    /* ================================================================
+     * Timesheet: effort actually booked
+     * ================================================================ */
+
+    function openTimesheetModal() {
+      if (state.readOnly) {
+        showFloatingToast('Uncheck Read-Only to book effort');
+        return;
+      }
+      if (!ensureWritable()) return;
+      renderTimesheetRows();
+      showModal('timesheet-modal');
+    }
+
+    function closeTimesheetModal() { hideModal('timesheet-modal'); }
+
+    /** Deliverables worth booking against: man-hour work, optionally started. */
+    function timesheetCandidates() {
+      var startedOnly = $('timesheet-scope') ? $('timesheet-scope').checked : true;
+      var now = today();
+      return getActiveTasks().filter(function (t) {
+        if (t.currency === 'EUR') return false;
+        if (!(t.amount > 0)) return false;
+        if (startedOnly && t.start > now) return false;
+        return true;
+      }).sort(function (a, b) { return a.start - b.start; });
+    }
+
+    function renderTimesheetRows() {
+      var body = $('timesheet-body');
+      if (!body) return;
+      var rows = timesheetCandidates();
+      if (!rows.length) {
+        body.innerHTML = '<div class="py-6 text-center text-slate-500">' +
+          'Nothing to book: no man-hour deliverable matches the current filters.</div>';
+        $('timesheet-summary').innerText = '';
+        return;
+      }
+
+      var html = '<table class="w-full border-collapse"><thead>' +
+        '<tr class="bg-slate-100 text-slate-700 font-bold text-[10px] uppercase tracking-wider">' +
+          '<th class="py-1.5 px-2 text-left">Deliverable</th>' +
+          '<th class="py-1.5 px-2 text-left">Period</th>' +
+          '<th class="py-1.5 px-2 text-right">Planned</th>' +
+          '<th class="py-1.5 px-2 text-right">Booked</th>' +
+          '<th class="py-1.5 px-2 text-right w-28">New total</th>' +
+          '<th class="py-1.5 px-2 text-right">%</th>' +
+        '</tr></thead><tbody class="divide-y divide-slate-100">';
+
+      rows.forEach(function (t) {
+        var pct = t.amount > 0 ? Math.round(((t.consumed || 0) / t.amount) * 100) : 0;
+        var late = t.end < today() && (t.consumed || 0) < t.amount * 0.999;
+        html += '<tr class="hover:bg-slate-50' + (late ? ' bg-amber-50/50' : '') + '">' +
+          '<td class="py-1.5 px-2 font-semibold text-slate-800">' + escapeHtml(t.title) +
+            '<div class="text-[10px] text-slate-400 font-normal">' + escapeHtml(t.trackId) + ' · ' + escapeHtml(t.unit) + '</div></td>' +
+          '<td class="py-1.5 px-2 font-mono text-[10px] text-slate-500">' + toISO(t.start) + ' → ' + toISO(t.end) +
+            (late ? '<div class="text-[10px] text-amber-700 font-semibold">ended, not fully booked</div>' : '') + '</td>' +
+          '<td class="py-1.5 px-2 text-right font-mono">' + formatNumber(t.amount) + '</td>' +
+          '<td class="py-1.5 px-2 text-right font-mono text-slate-500">' + formatNumber(t.consumed || 0) + '</td>' +
+          '<td class="py-1.5 px-2 text-right">' +
+            '<input type="number" min="0" step="any" data-book-row="' + t.rowNum + '" ' +
+            'value="' + (t.consumed || 0) + '" oninput="updateTimesheetSummary()" ' +
+            'class="w-24 px-2 py-1 border border-slate-300 rounded text-right text-xs outline-none focus:border-blue-600"></td>' +
+          '<td class="py-1.5 px-2 text-right font-mono ' +
+            (pct > 100 ? 'text-red-700 font-bold' : 'text-slate-500') + '">' + pct + '%</td>' +
+        '</tr>';
+      });
+
+      body.innerHTML = html + '</tbody></table>';
+      updateTimesheetSummary();
+    }
+
+    function updateTimesheetSummary() {
+      var inputs = document.querySelectorAll('#timesheet-body [data-book-row]');
+      var planned = 0;
+      var booked = 0;
+      var changed = 0;
+      Array.prototype.forEach.call(inputs, function (input) {
+        var task = findTask(null, Number(input.dataset.bookRow));
+        if (!task) return;
+        planned += task.amount || 0;
+        var value = input.value.trim() === '' ? (task.consumed || 0) : Number(input.value);
+        if (!isFinite(value) || value < 0) value = task.consumed || 0;
+        booked += value;
+        if (Math.abs(value - (task.consumed || 0)) > 0.0001) changed++;
+      });
+      var el = $('timesheet-summary');
+      if (!el) return;
+      el.innerText = formatNumber(booked) + ' booked of ' + formatNumber(planned) + ' planned (' +
+        (planned > 0 ? Math.round((booked / planned) * 100) : 0) + '%)' +
+        (changed ? ' — ' + changed + ' change(s) pending' : '');
+    }
+
+    function saveTimesheet() {
+      var inputs = document.querySelectorAll('#timesheet-body [data-book-row]');
+      var changes = [];
+      Array.prototype.forEach.call(inputs, function (input) {
+        var task = findTask(null, Number(input.dataset.bookRow));
+        if (!task) return;
+        if (input.value.trim() === '') return;
+        var value = Number(input.value);
+        if (!isFinite(value) || value < 0) return;
+        if (Math.abs(value - (task.consumed || 0)) < 0.0001) return;
+        changes.push({ task: task, before: task.consumed || 0, after: value });
+      });
+
+      closeTimesheetModal();
+      if (!changes.length) {
+        showFloatingToast('No booking changed');
+        return;
+      }
+
+      changes.forEach(function (c) { c.task.consumed = c.after; });
+      renderTasksAndTracks();
+
+      // One write per deliverable, but only for the ones that moved.
+      var pending = changes.length;
+      var failed = 0;
+      changes.forEach(function (c) {
+        callBackend('updateTaskFields', [c.task.rowNum, { consumed: c.after }, state.connectedSheetId],
+          function () {
+            if (--pending === 0 && !failed) {
+              updateStatus('Connected', 'connected');
+              showFloatingToast(changes.length + ' booking(s) saved', 'success');
+            }
+          },
+          function (err) {
+            failed++;
+            pending--;
+            console.error('booking failed:', err);
+            c.task.consumed = c.before;
+            renderTasksAndTracks();
+            showFloatingToast('The sheet refused a booking, so it was undone on screen.', 'error');
+          });
+      });
+    }
+
+    /* ================================================================
+     * Baseline, one deliverable at a time
+     * ================================================================ */
+
+    /**
+     * Adds just this deliverable to the committed plan. Re-capturing the whole
+     * baseline would quietly adopt every slip since, so a deliverable created
+     * mid-flight joins on its own terms and the rest keeps its commitment.
+     */
+    function baselineTaskFromModal() {
+      var task = editingTask;
+      if (!task) return;
+      closeTaskModal();
+      addTaskToBaseline(task);
+    }
+
+    function addTaskToBaseline(task) {
+      if (!ensureWritable()) return;
+      if (state.baselineIndex[task.rowNum]) {
+        showFloatingToast('Already part of the baseline');
+        return;
+      }
+      updateStatus('Adding to baseline…', 'syncing');
+      callBackend('addToBaseline', [[task.rowNum], state.connectedSheetId],
+        function (res) {
+          updateStatus('Connected', 'connected');
+          var item = {
+            rowNum: task.rowNum, trackId: task.trackId, title: task.title,
+            start: task.start, end: task.end, amount: task.amount
+          };
+          state.baseline.items.push(item);
+          state.baselineIndex[task.rowNum] = item;
+          if (!state.baseline.capturedAt && res && res.capturedAt) state.baseline.capturedAt = res.capturedAt;
+          renderTasksAndTracks();
+          if (state.summaryPanelOpen) renderSummaryPanel();
+          showFloatingToast('“' + task.title + '” added to the baseline', 'success');
+        },
+        function (err) {
+          updateStatus('Baseline failed', 'error');
+          console.error('addToBaseline failed:', err);
+          showFloatingToast('Could not write to the baseline tab.', 'error');
+        });
     }
 
     function showTaskModalError(msg) {
@@ -4793,6 +5459,7 @@
       state.showTrackLabels = storageGet('show_track_labels', '1') === '1';
       state.showGates = storageGet('show_gates', '1') === '1';
       state.showBaseline = storageGet('show_baseline', '1') === '1';
+      state.showProgress = storageGet('show_progress', '1') === '1';
       state.readOnly = storageGet('read_only', '1') === '1';
       state.summaryViewMode = storageGet('summary_view_mode', 'units');
       var seconds = parseInt(storageGet('auto_refresh_seconds', '0'), 10);
@@ -4813,6 +5480,10 @@
       var gatesToggle = $('gates-toggle');
       if (gatesToggle) gatesToggle.checked = state.showGates;
       document.body.classList.toggle('hide-gates', !state.showGates);
+
+      var progressToggle = $('progress-toggle');
+      if (progressToggle) progressToggle.checked = state.showProgress;
+      document.body.classList.toggle('show-progress', state.showProgress);
 
       var baselineToggle = $('baseline-toggle');
       if (baselineToggle) baselineToggle.checked = state.showBaseline;
@@ -4873,8 +5544,10 @@
         var typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
 
         if (e.key === 'Escape') {
+          if (state.selection.size) { clearSelection(); return; }
           closeGSheetModal();
           closeTaskModal();
+          closeTimesheetModal();
           closeResolveModal();
           toggleSummaryPanel(false);
           toggleWheelMenu(false);
@@ -4884,6 +5557,11 @@
         if (typing) {
           if (e.key === 'Enter' && e.target.id === 'sheet-url-input') connectSheetFromModal();
           if (e.key === 'Enter' && e.target.closest('#task-modal')) saveTaskModal();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+          e.preventDefault();
+          selectAllVisible();
           return;
         }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
@@ -4901,6 +5579,12 @@
         } else if (e.key === 'n' || e.key === 'N') {
           e.preventDefault();
           openNewTaskModal();
+        } else if (e.key === 'b' || e.key === 'B') {
+          e.preventDefault();
+          openTimesheetModal();
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+          e.preventDefault();
+          selectAllVisible();
         }
       });
 
@@ -4936,6 +5620,9 @@
     window.toggleTrackLabels = toggleTrackLabels;
     window.toggleGatesVisible = toggleGatesVisible;
     window.toggleBaselineVisible = toggleBaselineVisible;
+    window.toggleProgressVisible = toggleProgressVisible;
+    window.openPortfolio = openPortfolio;
+    window.selectAllVisible = selectAllVisible;
     window.toggleReadOnly = toggleReadOnly;
     window.toggleWheelMenu = toggleWheelMenu;
     window.toggleViewMenu = toggleViewMenu;
@@ -4959,6 +5646,13 @@
     window.pickExistingTrack = pickExistingTrack;
     window.closeTaskModal = closeTaskModal;
     window.saveTaskModal = saveTaskModal;
+    window.openTimesheetModal = openTimesheetModal;
+    window.closeTimesheetModal = closeTimesheetModal;
+    window.saveTimesheet = saveTimesheet;
+    window.renderTimesheetRows = renderTimesheetRows;
+    window.updateTimesheetSummary = updateTimesheetSummary;
+    window.baselineTaskFromModal = baselineTaskFromModal;
+    window.clearSelection = clearSelection;
     window.deleteTaskFromModal = deleteTaskFromModal;
     window.undoLastChange = undoLastChange;
     window.redoLastChange = redoLastChange;
