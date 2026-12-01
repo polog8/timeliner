@@ -28,7 +28,7 @@ The tool matches tab names in lowercase and finds them under no other spelling.
 | `mg-hc` | yes, row 1 | Same shape. Orange dotted line, H/C badge. |
 | `tracks` | written by the tool | **Optional.** `A` = line id, `B` = label, `C` = order, `D` = stage. |
 | `capacity` | yes, row 1 | **Optional.** `A` = unit, `B` = from, `C` = to, `D` = FTE. |
-| `baseline` | written by the tool | **Optional.** Filled in by “Capture baseline”. |
+| `baseline` | written by the tool | **Optional.** Filled in by “Capture baseline”. Matched by Ref. |
 
 `stages` is the one tab with no header: row 1 is already data. A stage with no deliverable
 is simply not drawn. Extra tabs of your own are safe — only these five are read.
@@ -130,7 +130,27 @@ occupy anyone. Delete the tab and the feature switches off.
 **`baseline`** is written by the tool, not by hand. Pressing *Capture baseline* in the
 Drift view freezes today's dates and amounts here. From then on each bar shows a
 hollow ghost where it used to sit, and the Drift view lists what slipped, by how many
-days, and how much effort was added or removed.
+days, and how much effort was added or removed. Each entry is matched to its
+deliverable by **Ref** (column `H`); `Plan row` only records where it sat at capture
+time. A baseline captured before the Ref column existed is matched by title instead.
+
+## Inserting and deleting rows by hand
+
+You can insert a row anywhere in `plan`, or delete one, directly in Google Sheets —
+before or after capturing a baseline, with or without the planner open.
+
+- **The baseline follows its deliverables.** Every entry is found again by its Ref, so
+  nothing shifts onto the row below. A new row is not part of the baseline until you
+  add it (*Add to baseline* in the editor). A row you delete shows up in the Drift view
+  as “no longer on the chart”.
+- **An open planner does not write onto the wrong row.** Each write says which
+  deliverable it is for, by Ref, and the sheet finds it wherever it now sits; the view
+  then reloads itself. A deliverable that can no longer be found — its row was deleted
+  — is refused with nothing written.
+- **Give every deliverable its own Ref.** That is what makes the above exact. Rows
+  without a Ref are matched by title, which works as long as titles are unique; two
+  ref-less rows with the same title cannot be told apart by anything. The planner
+  gives a Ref to every deliverable it creates.
 
 ## Editing from the chart
 

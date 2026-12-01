@@ -613,6 +613,49 @@ déplacement n'envoie plus que les champs qu'il modifie.
 - La baseline est indexée par numéro de ligne de la feuille, pas par track : une
   baseline capturée avant reste valable quoi qu'il arrive aux tracks.
 
+### 7.8 Insérer des lignes à la main dans l'onglet `plan`
+
+La question : insérer un élément entre deux lignes directement dans la feuille
+gêne-t-il la baseline ? **Oui, c'était le cas, et pas seulement la baseline.**
+Reproduit avant de corriger :
+
+- **La baseline glissait d'un cran.** Elle était repérée par numéro de ligne : après
+  une insertion, la baseline de « Beta » était comparée à la ligne insérée, celle de
+  « Gamma » à Beta, et la nouvelle ligne passait pour déjà engagée.
+- **Pire : un planner ouvert écrivait sur le mauvais livrable.** Il garde les numéros
+  de ligne de sa dernière lecture ; un glisser-déposer fait avant le rechargement
+  écrivait les nouvelles dates de Beta *sur la ligne insérée*. Corruption silencieuse.
+
+La correction fait de la **Ref** l'identité d'un livrable, partout :
+
+- **La baseline stocke la Ref** (nouvelle colonne `H`, ajoutée à la fin pour qu'une
+  baseline existante se lise à l'identique) et chaque entrée est retrouvée par elle à
+  chaque lecture — par le titre pour une baseline capturée avant. Une entrée dont le
+  livrable a été supprimé de la feuille est signalée « no longer on the chart » au lieu
+  d'être collée sur la ligne suivante, et deux entrées ne peuvent pas revendiquer la
+  même ligne.
+- **Chaque écriture dit pour quel livrable elle est** (`{row, ref, title}` au lieu d'un
+  simple numéro). La feuille vérifie la ligne ; si elle a bougé, le livrable est
+  retrouvé par sa Ref et l'écriture va au bon endroit, puis la vue se recharge
+  d'elle-même. Si le livrable est introuvable, rien n'est écrit et la vue se recharge.
+  Un lot est vérifié en entier avant la moindre écriture : une ligne perdue arrête tout
+  le lot plutôt que la moitié.
+- **Une Ref modifiée à la main** est rattrapée par le titre ; **une Ref en double** est
+  départagée par le titre ; deux lignes que rien ne distingue sont refusées plutôt que
+  devinées.
+- **Compatibilité** : un numéro de ligne simple reste accepté comme avant par toutes les
+  fonctions d'origine (`updateTaskDates`, `updateTaskDetails`…), signatures inchangées.
+  En corrigeant, les tests ont attrapé une régression que j'avais introduite —
+  `addToBaseline` levait une erreur pour un numéro hors de la feuille au lieu de
+  l'ignorer comme avant — corrigée avant de pousser.
+
+Vérification : 24 scénarios backend (insertion, suppression, baseline ancien format,
+Ref modifiée, Ref en double, lots, ajout à la baseline après insertion) et un **test de
+bout en bout inédit** : la vraie page `index.html` branchée sur le vrai `code.gs`, avec
+une ligne insérée puis une ligne supprimée *pendant que la page est ouverte*. Ce même
+test, lancé sur la version précédente, échoue sur 5 points — les dates de Beta
+atterrissaient sur la ligne insérée.
+
 Les limites déjà signalées tiennent toujours : le code n'a jamais tourné dans un vrai
 projet Apps Script, le CDN Tailwind reste bloqué par le proxy (seul le canevas du
 Gantt, qui a sa propre feuille de style, est vérifié à l'écran), et le classeur ne

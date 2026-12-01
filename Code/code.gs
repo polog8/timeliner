@@ -253,7 +253,7 @@ function getPlannerData(sheetIdOrUrl) {
     units: [],
     trackStageMap: {},
     capacity: readCapacity_(ss),
-    baseline: readBaseline_(ss),
+    baseline: resolveBaseline_(readBaseline_(ss), indexPlanRows_([], PLAN_DEFAULT_COLS)),
     tracks: readTracks_(ss),
     skippedRows: 0,
     sheetName: ss.getName(),
@@ -362,7 +362,7 @@ function getPlannerData(sheetIdOrUrl) {
     units: units,
     trackStageMap: trackStageMap,
     capacity: readCapacity_(ss),
-    baseline: readBaseline_(ss),
+    baseline: resolveBaseline_(readBaseline_(ss), indexPlanRows_(planData, cols)),
     tracks: readTracks_(ss),
     skippedRows: skippedRows,
     sheetName: ss.getName(),
@@ -578,15 +578,32 @@ function readCapacity_(ss) {
 /* ------------------------------------------------------------------ */
 
 /**
+ * The baseline tab's columns. The ref is appended rather than put first, so a
+ * baseline captured before it existed reads exactly as it did.
+ */
+var BASELINE_HEADER = ['Plan row', 'Track', 'Title', 'Start', 'End', 'Amount', 'Captured at', 'Ref'];
+var BASELINE_WIDTH = BASELINE_HEADER.length;
+
+function writeBaselineHeader_(sheet) {
+  if (sheet.getMaxColumns() < BASELINE_WIDTH) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), BASELINE_WIDTH - sheet.getMaxColumns());
+  }
+  sheet.getRange(1, 1, 1, BASELINE_WIDTH).setValues([BASELINE_HEADER]);
+}
+
+/**
  * Reads the optional `baseline` tab: the plan as it was committed, so drift
  * can be measured against it. Written by saveBaseline().
  * Row 1 is a header; A = plan row, B = track, C = title, D = start, E = end,
- * F = amount, G = captured at.
+ * F = amount, G = captured at, H = ref.
+ *
+ * The row in A is where the deliverable was at capture time, which is not
+ * necessarily where it is now - see resolveBaseline_.
  */
 function readBaseline_(ss) {
   var sheet = ss.getSheetByName(SHEET_NAMES.BASELINE);
   if (!sheet || sheet.getLastRow() < 2) return { capturedAt: '', items: [] };
-  var values = readBlock_(sheet, 2, 1, sheet.getLastRow() - 1, 7);
+  var values = readBlock_(sheet, 2, 1, sheet.getLastRow() - 1, BASELINE_WIDTH);
   var items = [];
   var capturedAt = '';
   values.forEach(function (row) {
@@ -600,6 +617,8 @@ function readBaseline_(ss) {
     }
     items.push({
       rowNum: rowNum,
+      capturedRow: rowNum,
+      ref: cleanString_(row[7]),
       trackId: cleanString_(row[1]),
       title: cleanString_(row[2]),
       start: formatDateISO(start),
@@ -608,6 +627,32 @@ function readBaseline_(ss) {
     });
   });
   return { capturedAt: capturedAt, items: items };
+}
+
+/**
+ * Points every baseline entry at the row its deliverable is on NOW.
+ *
+ * Insert a row in the plan tab by hand and every row below moves; a baseline
+ * read by row number would then compare each deliverable with the one that
+ * used to sit there. So each entry is found again by its ref (by its title for
+ * a baseline captured before refs were stored). An entry whose deliverable
+ * cannot be found any more keeps rowNum 0 and is flagged, which the drift view
+ * counts as "no longer on the chart" - and two entries never claim one row.
+ */
+function resolveBaseline_(baseline, index) {
+  var claimed = {};
+  baseline.items.forEach(function (item) {
+    var found = locateRow_(index, { row: item.capturedRow, ref: item.ref, title: item.title });
+    if (found && !claimed[found.row]) {
+      claimed[found.row] = true;
+      item.rowNum = found.row;
+      item.orphan = false;
+    } else {
+      item.rowNum = 0;
+      item.orphan = true;
+    }
+  });
+  return baseline;
 }
 
 /**
@@ -642,16 +687,20 @@ function saveBaseline(sheetIdOrUrl) {
       start,
       end,
       toNumber_(pick_(row, cols.amount)),
-      stamp
+      stamp,
+      cleanString_(pick_(row, cols.ref))
     ]);
   });
 
   var sheet = ss.getSheetByName(SHEET_NAMES.BASELINE);
   if (!sheet) sheet = ss.insertSheet(SHEET_NAMES.BASELINE);
   sheet.clear();
-  sheet.getRange(1, 1, 1, 7).setValues([['Plan row', 'Track', 'Title', 'Start', 'End', 'Amount', 'Captured at']]);
+  writeBaselineHeader_(sheet);
   if (rows.length) {
-    sheet.getRange(2, 1, rows.length, 7).setValues(rows);
+    if (sheet.getMaxRows() < rows.length + 1) {
+      sheet.insertRowsAfter(sheet.getMaxRows(), rows.length + 1 - sheet.getMaxRows());
+    }
+    sheet.getRange(2, 1, rows.length, BASELINE_WIDTH).setValues(rows);
     sheet.getRange(2, 4, rows.length, 2).setNumberFormat('yyyy-mm-dd');
     sheet.getRange(2, 7, rows.length, 1).setNumberFormat('yyyy-mm-dd');
   }
@@ -668,21 +717,42 @@ function saveBaseline(sheetIdOrUrl) {
  * happened since, which is the opposite of what a baseline is for.
  */
 function addToBaseline(rowNums, sheetIdOrUrl) {
-  var wanted = (rowNums || []).map(function (n) { return Math.round(toNumber_(n)); })
-                              .filter(function (n) { return n >= 2; });
-  if (!wanted.length) return { success: true, added: 0 };
+  var keys = (rowNums || []).filter(function (k) { return k !== null && k !== undefined && k !== ''; });
+  if (!keys.length) return { success: true, added: 0 };
 
   var ss = getSpreadsheet(sheetIdOrUrl);
   var planSheet = requirePlanSheet_(ss);
   var cols = resolvePlanColumns_(planSheet);
+  var index = buildRowIndex_(planSheet, cols);
+  // A bare number keeps its old contract: out of range is skipped, not fatal.
+  // A row key that names a deliverable nobody can find refuses, like any write.
+  var wanted = [];
+  keys.forEach(function (k) {
+    if (k !== null && typeof k === 'object') {
+      wanted.push(resolvePlanRow_(planSheet, k, index).row);
+      return;
+    }
+    var n = Math.round(toNumber_(k));
+    if (n >= 2 && n <= planSheet.getMaxRows()) wanted.push(n);
+  });
+  if (!wanted.length) return { success: true, added: 0 };
+
   var sheet = ss.getSheetByName(SHEET_NAMES.BASELINE);
   if (!sheet) {
     sheet = ss.insertSheet(SHEET_NAMES.BASELINE);
-    sheet.getRange(1, 1, 1, 7).setValues([['Plan row', 'Track', 'Title', 'Start', 'End', 'Amount', 'Captured at']]);
+    writeBaselineHeader_(sheet);
+  } else if (sheet.getMaxColumns() < BASELINE_WIDTH || cleanString_(sheet.getRange(1, BASELINE_WIDTH).getValue()) === '') {
+    // A tab written before refs were stored: give it the column, keep its rows.
+    writeBaselineHeader_(sheet);
   }
 
+  // "Already in" is judged on where each entry's deliverable is now, not on
+  // the row it was captured at - otherwise a row inserted above would make a
+  // brand-new deliverable look committed.
   var already = {};
-  readBaseline_(ss).items.forEach(function (b) { already[b.rowNum] = true; });
+  resolveBaseline_(readBaseline_(ss), index).items.forEach(function (b) {
+    if (!b.orphan) already[b.rowNum] = true;
+  });
 
   var stamp = atMidnight_(new Date());
   var rows = [];
@@ -699,6 +769,7 @@ function addToBaseline(rowNums, sheetIdOrUrl) {
     var end = parseDateVal(pick_(row, cols.end));
     if (!start || !end) return;
     if (end.getTime() < start.getTime()) { var sw = start; start = end; end = sw; }
+    already[rowNum] = true;   // the same deliverable asked for twice
     rows.push([
       rowNum,
       cleanString_(pick_(row, cols.trackId) || pick_(row, cols.ref)),
@@ -706,7 +777,8 @@ function addToBaseline(rowNums, sheetIdOrUrl) {
       start,
       end,
       toNumber_(pick_(row, cols.amount)),
-      stamp
+      stamp,
+      cleanString_(pick_(row, cols.ref))
     ]);
   });
 
@@ -716,7 +788,7 @@ function addToBaseline(rowNums, sheetIdOrUrl) {
   if (firstFree + rows.length - 1 > sheet.getMaxRows()) {
     sheet.insertRowsAfter(sheet.getMaxRows(), firstFree + rows.length - 1 - sheet.getMaxRows());
   }
-  sheet.getRange(firstFree, 1, rows.length, 7).setValues(rows);
+  sheet.getRange(firstFree, 1, rows.length, BASELINE_WIDTH).setValues(rows);
   sheet.getRange(firstFree, 4, rows.length, 2).setNumberFormat('yyyy-mm-dd');
   sheet.getRange(firstFree, 7, rows.length, 1).setNumberFormat('yyyy-mm-dd');
 
@@ -730,7 +802,7 @@ function clearBaseline(sheetIdOrUrl) {
   var sheet = ss.getSheetByName(SHEET_NAMES.BASELINE);
   if (sheet) {
     sheet.clear();
-    sheet.getRange(1, 1, 1, 7).setValues([['Plan row', 'Track', 'Title', 'Start', 'End', 'Amount', 'Captured at']]);
+    writeBaselineHeader_(sheet);
     SpreadsheetApp.flush();
   }
   return { success: true };
@@ -878,7 +950,8 @@ function updateTaskDetails(rowNum, title, trackId, stage, startStr, endStr, comm
 function updateTaskFields(rowNum, fields, sheetIdOrUrl) {
   var ss = getSpreadsheet(sheetIdOrUrl);
   var planSheet = requirePlanSheet_(ss);
-  var row = requirePlanRow_(planSheet, rowNum);
+  var located = resolvePlanRow_(planSheet, rowNum);
+  var row = located.row;
   var cols = resolvePlanColumns_(planSheet);
   var maxCols = planSheet.getMaxColumns();
   var patch = fields || {};
@@ -902,7 +975,7 @@ function updateTaskFields(rowNum, fields, sheetIdOrUrl) {
     targets.push({ col: col, value: value });
   });
 
-  if (!targets.length) return { success: true, rowNum: row, written: 0 };
+  if (!targets.length) return { success: true, rowNum: row, written: 0, moved: located.moved };
 
   var minCol = targets[0].col;
   var maxCol = targets[0].col;
@@ -917,7 +990,7 @@ function updateTaskFields(rowNum, fields, sheetIdOrUrl) {
   range.setValues(values);
 
   SpreadsheetApp.flush();
-  return { success: true, rowNum: row, written: targets.length };
+  return { success: true, rowNum: row, written: targets.length, moved: located.moved };
 }
 
 /**
@@ -970,7 +1043,8 @@ function addTask(fields, sheetIdOrUrl) {
 function deleteTask(rowNum, sheetIdOrUrl) {
   var ss = getSpreadsheet(sheetIdOrUrl);
   var planSheet = requirePlanSheet_(ss);
-  var row = requirePlanRow_(planSheet, rowNum);
+  var located = resolvePlanRow_(planSheet, rowNum);
+  var row = located.row;
   var cols = resolvePlanColumns_(planSheet);
   var maxCols = planSheet.getMaxColumns();
 
@@ -978,7 +1052,7 @@ function deleteTask(rowNum, sheetIdOrUrl) {
   if (cols.end + 1 <= maxCols) planSheet.getRange(row, cols.end + 1).setValue('N/A');
 
   SpreadsheetApp.flush();
-  return { success: true, rowNum: row };
+  return { success: true, rowNum: row, moved: located.moved };
 }
 
 /**
@@ -1004,11 +1078,21 @@ function updateTaskDatesBatch(updates, sheetIdOrUrl) {
   var endIdx = cols.end + 1 - startCol;
   var count = 0;
 
+  // Every row is found BEFORE anything is written, so a deliverable that can
+  // no longer be found stops the whole batch rather than half of it.
+  var index = buildRowIndex_(planSheet, cols);
+  var moved = 0;
+  list = list.map(function (u) {
+    var located = resolvePlanRow_(planSheet, u.rowNum, index);
+    if (located.moved) moved++;
+    return { rowNum: located.row, start: u.start, end: u.end };
+  });
+
   // One contiguous read-modify-write over the affected span beats one call per
   // row whenever the rows are close together, which a cascade's rows are.
-  var rows = list.map(function (u) { return Math.round(toNumber_(u.rowNum)); })
+  var rows = list.map(function (u) { return u.rowNum; })
                  .filter(function (r) { return r >= 2 && r <= planSheet.getMaxRows(); });
-  if (!rows.length) return { success: true, count: 0 };
+  if (!rows.length) return { success: true, count: 0, moved: moved };
 
   var minRow = Math.min.apply(null, rows);
   var maxRow = Math.max.apply(null, rows);
@@ -1030,13 +1114,14 @@ function updateTaskDatesBatch(updates, sheetIdOrUrl) {
 
   range.setValues(values);
   SpreadsheetApp.flush();
-  return { success: true, count: count };
+  return { success: true, count: count, moved: moved };
 }
 
 function updateTaskDates(rowNum, startStr, endStr, sheetIdOrUrl) {
   var ss = getSpreadsheet(sheetIdOrUrl);
   var planSheet = requirePlanSheet_(ss);
-  var row = requirePlanRow_(planSheet, rowNum);
+  var located = resolvePlanRow_(planSheet, rowNum);
+  var row = located.row;
   var cols = resolvePlanColumns_(planSheet);
   var maxCols = planSheet.getMaxColumns();
 
@@ -1048,7 +1133,7 @@ function updateTaskDates(rowNum, startStr, endStr, sheetIdOrUrl) {
   }
 
   SpreadsheetApp.flush();
-  return { success: true, rowNum: row };
+  return { success: true, rowNum: row, moved: located.moved };
 }
 
 function requirePlanSheet_(ss) {
@@ -1062,6 +1147,102 @@ function requirePlanRow_(planSheet, rowNum) {
   if (!(row >= 2)) throw new Error('Invalid plan row number: ' + rowNum);
   if (row > planSheet.getMaxRows()) throw new Error('Plan row ' + row + ' is past the end of the sheet.');
   return row;
+}
+
+/* ------------------------------------------------------------------ */
+/* Finding a deliverable's row                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A row number says where a deliverable WAS when somebody last read the sheet.
+ * Insert or delete a row in Google Sheets and every row below it moves, so a
+ * number alone would write onto the wrong deliverable, and pin a baseline on
+ * the wrong one. The Ref is what identifies a deliverable; the title backs it
+ * up for rows that have none.
+ *
+ * Every write therefore accepts a "row key": a plain number, trusted as-is the
+ * way the original functions were always called, or {row, ref, title}, which
+ * is checked against the sheet and found again if the row has moved.
+ */
+var ROW_LOST_MARKER = '[row-lost] ';
+
+/** Titles are compared the way the planner shows them: trimmed, brackets dropped. */
+function normTitle_(value) {
+  return cleanString_(value).replace(/[\[\]]/g, '');
+}
+
+/** Ref and title of every plan row, from rows already read (row 2 first). */
+function indexPlanRows_(rows, cols) {
+  var index = { byRef: {}, byTitle: {}, refAt: {}, titleAt: {} };
+  (rows || []).forEach(function (row, i) {
+    var rowNum = i + 2;
+    var ref = cleanString_(pick_(row, cols.ref));
+    var title = normTitle_(pick_(row, cols.title));
+    index.refAt[rowNum] = ref;
+    index.titleAt[rowNum] = title;
+    if (ref) (index.byRef[ref] = index.byRef[ref] || []).push(rowNum);
+    if (title) (index.byTitle[title] = index.byTitle[title] || []).push(rowNum);
+  });
+  return index;
+}
+
+function buildRowIndex_(planSheet, cols) {
+  var last = planSheet.getLastRow();
+  if (last < 2) return indexPlanRows_([], cols);
+  var width = Math.max(cols.ref, cols.title) + 1;
+  return indexPlanRows_(readBlock_(planSheet, 2, 1, last - 1, width), cols);
+}
+
+/**
+ * Where a deliverable is now, or null when it cannot be found.
+ *
+ * The ref decides when there is one. Without a ref the title stands in: the
+ * row is kept if it still carries that title, else the one row that does is
+ * taken. Two ref-less rows with the same title cannot be told apart by
+ * anything - that case behaves as it always did, which is why every
+ * deliverable should have a ref, and why the planner gives one to anything it
+ * creates.
+ */
+function locateRow_(index, key) {
+  if (key === null || typeof key !== 'object') {
+    return { row: Math.round(toNumber_(key)), moved: false };
+  }
+  var row = Math.round(toNumber_(key.row));
+  var ref = cleanString_(key.ref);
+  var title = normTitle_(key.title);
+  var at = function (r) { return { row: r, moved: r !== row }; };
+
+  if (ref) {
+    if (index.refAt[row] === ref) return at(row);
+    var byRef = index.byRef[ref] || [];
+    if (byRef.length === 1) return at(byRef[0]);
+    if (byRef.length > 1) {
+      var sameTitle = byRef.filter(function (r) { return index.titleAt[r] === title; });
+      return sameTitle.length === 1 ? at(sameTitle[0]) : null;
+    }
+    // The ref is nowhere in the sheet - edited by hand, most likely - so the
+    // title is all that is left to go on.
+  }
+  if (!title) return ref ? null : at(row);
+  if (index.titleAt[row] === title) return at(row);
+  var byTitle = index.byTitle[title] || [];
+  return byTitle.length === 1 ? at(byTitle[0]) : null;
+}
+
+/** Resolves a row key to the row to write, or refuses with nothing written. */
+function resolvePlanRow_(planSheet, key, index) {
+  if (key === null || typeof key !== 'object') {
+    return { row: requirePlanRow_(planSheet, key), moved: false };
+  }
+  var idx = index || buildRowIndex_(planSheet, resolvePlanColumns_(planSheet));
+  var found = locateRow_(idx, key);
+  if (!found) {
+    var who = cleanString_(key.ref) || ('\u201c' + normTitle_(key.title) + '\u201d');
+    throw new Error(ROW_LOST_MARKER + 'The sheet changed since this view was loaded: ' + who +
+      ' is no longer on row ' + key.row + ' and could not be told apart from the other rows. ' +
+      'Nothing was written.');
+  }
+  return { row: requirePlanRow_(planSheet, found.row), moved: found.moved };
 }
 
 /**

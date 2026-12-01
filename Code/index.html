@@ -1078,14 +1078,45 @@
      * Calls an Apps Script function, or resolves the demo fallback when the
      * page is opened outside Apps Script.
      */
+    /**
+     * Names a deliverable for a write: where it was when the sheet was last
+     * read, plus what it is. Somebody may have inserted or deleted rows in the
+     * sheet since, and then the row number alone would hit the wrong line; the
+     * backend checks the ref (the title, for a row with no ref) and finds the
+     * deliverable again, or refuses with nothing written.
+     */
+    function rowKey(task, inSheet) {
+      var src = inSheet || {};
+      var title = src.title !== undefined ? src.title : task.title;
+      return {
+        row: task.rowNum,
+        ref: String((src.ref !== undefined ? src.ref : task.ref) || ''),
+        // "(untitled)" is how an empty cell is shown, not what the cell holds.
+        title: title === '(untitled)' ? '' : String(title || '')
+      };
+    }
+
+    var ROW_LOST_MARKER = '[row-lost] ';
+
     function callBackend(fnName, args, onSuccess, onFailure) {
       // Every write goes through here, so this is where a poll learns both that
-      // it must wait, and that any answer already in flight is now stale.
+      // it must wait, and that any answer already in flight is now stale - and
+      // where every write learns whether the sheet's rows moved under it.
       state.pendingWrites++;
       state.writeEpoch++;
-      var done = function (handler) {
+      var done = function (handler, failed) {
         return function (res) {
           state.pendingWrites = Math.max(0, state.pendingWrites - 1);
+          if (!failed && res && (res.moved === true || res.moved > 0)) {
+            rowsMovedUnderUs(false);
+          }
+          if (failed) {
+            var text = String((res && res.message) || res || '');
+            if (text.indexOf(ROW_LOST_MARKER) !== -1) {
+              if (res && typeof res === 'object') res.message = text.replace(ROW_LOST_MARKER, '');
+              rowsMovedUnderUs(true);
+            }
+          }
           if (handler) handler(res);
         };
       };
@@ -1095,8 +1126,46 @@
       }
       var runner = google.script.run
         .withSuccessHandler(done(onSuccess))
-        .withFailureHandler(done(onFailure || function (err) { console.error(fnName + ' failed:', err); }));
+        .withFailureHandler(done(onFailure || function (err) { console.error(fnName + ' failed:', err); }, true));
       runner[fnName].apply(runner, args);
+    }
+
+    /**
+     * Rows were inserted or deleted in the sheet since this view read it. The
+     * write that noticed has already landed on the right row (or been refused);
+     * the view itself still holds the old row numbers, so it re-reads the sheet
+     * once the writes in flight have settled - whatever the auto-refresh says.
+     */
+    var rowsMovedTimer = null;
+    function rowsMovedUnderUs(lost) {
+      if (!rowsMovedTimer) {
+        showFloatingToast(lost
+          ? 'Rows were added or removed in the sheet and this deliverable could not be found — nothing was written. Reloading.'
+          : 'Rows were added or removed in the sheet — the change went to the right deliverable. Reloading.',
+          lost ? 'error' : 'success');
+      }
+      clearTimeout(rowsMovedTimer);
+      rowsMovedTimer = setTimeout(refreshFromSheet, 250);
+    }
+
+    function refreshFromSheet() {
+      rowsMovedTimer = null;
+      if (!hasBackend() || !state.canWrite) return;
+      if (state.pendingWrites > 0) {
+        rowsMovedTimer = setTimeout(refreshFromSheet, 250);
+        return;
+      }
+      var epoch = state.writeEpoch;
+      google.script.run
+        .withSuccessHandler(function (data) {
+          if (state.writeEpoch !== epoch) {
+            rowsMovedTimer = setTimeout(refreshFromSheet, 250);
+            return;
+          }
+          applyPolledData(data);
+        })
+        .withFailureHandler(function (err) { console.error('reload after a row move failed:', err); })
+        .getPlannerData(state.connectedSheetId);
     }
 
     /** Writes are impossible over the read-only GViz fallback. */
@@ -1479,6 +1548,8 @@
         items: (rawBaseline.items || []).map(function (b) {
           return {
             rowNum: b.rowNum,
+            ref: b.ref || '',
+            orphan: !!b.orphan,
             trackId: b.trackId,
             title: b.title,
             start: parseDateValue(b.start),
@@ -1526,7 +1597,10 @@
       parsed.tracks.forEach(function (t) { state.trackIndex[t.trackId] = t; });
       state.baseline = parsed.baseline;
       state.baselineIndex = {};
-      parsed.baseline.items.forEach(function (b) { state.baselineIndex[b.rowNum] = b; });
+      parsed.baseline.items.forEach(function (b) {
+        // An entry whose deliverable left the sheet has no row to sit on.
+        if (!b.orphan) state.baselineIndex[b.rowNum] = b;
+      });
       restoreUnitSelection();
 
       // An automatic poll is not a fresh load: it must not wipe the undo stack.
@@ -1700,7 +1774,7 @@
     function computeDataSignature(source) {
       var parts = [];
       source.tasks.forEach(function (t) {
-        parts.push(t.rowNum, t.trackId, t.stage, t.unit, t.title, t.amount, t.currency,
+        parts.push(t.rowNum, t.ref, t.trackId, t.stage, t.unit, t.title, t.amount, t.currency,
                    t.consumed, toISO(t.start), toISO(t.end), t.comment);
       });
       source.gates.forEach(function (g) {
@@ -1714,6 +1788,7 @@
       });
       var bl = source.baseline || { capturedAt: '', items: [] };
       parts.push('#', bl.capturedAt, (bl.items || []).length);
+      (bl.items || []).forEach(function (b) { parts.push(b.rowNum); });
       parts.push('|', source.stages.join('~'), source.yTracks.join('~'));
       return parts.join('\u0001');
     }
@@ -3600,7 +3675,7 @@
     }
 
     function syncTrackFieldOnly(task, trackId) {
-      callBackend('updateTaskFields', [task.rowNum, { trackId: trackId }, state.connectedSheetId],
+      callBackend('updateTaskFields', [rowKey(task), { trackId: trackId }, state.connectedSheetId],
         function () { updateStatus('Connected', 'connected'); },
         function (err) { console.error('track write failed:', err); });
     }
@@ -3922,8 +3997,9 @@
         var detailTask = findTask(entry.taskId, entry.rowNum);
         if (!detailTask) return;
         var snapshot = reverse ? entry.before : entry.after;
+        var keyNow = rowKey(detailTask);   // the sheet still holds the other side
         applyTaskPatch(detailTask, snapshot);
-        syncTaskFieldsToBackend(detailTask, snapshot);
+        syncTaskFieldsToBackend(detailTask, snapshot, null, null, keyNow);
       } else if (entry.kind === 'remove') {
         // Undoing a removal puts the task back and re-dates its parked row.
         if (reverse) {
@@ -4013,7 +4089,7 @@
 
     function syncTaskChangeToBackend(task, entry, snapshot) {
       updateStatus('Saving dates…', 'syncing');
-      callBackend('updateTaskDates', [task.rowNum, toISO(task.start), toISO(task.end), state.connectedSheetId],
+      callBackend('updateTaskDates', [rowKey(task), toISO(task.start), toISO(task.end), state.connectedSheetId],
         function () { updateStatus('Connected', 'connected'); },
         function (err) {
           updateStatus('Save failed', 'error');
@@ -4023,7 +4099,7 @@
     }
 
 
-    function syncTaskFieldsToBackend(task, form, entry, snapshot) {
+    function syncTaskFieldsToBackend(task, form, entry, snapshot, key) {
       updateStatus('Saving deliverable…', 'syncing');
       // Only the fields the caller actually set. A drag sends dates and a line,
       // not a whole deliverable, and naming the rest anyway would send them as
@@ -4036,7 +4112,10 @@
       if (form.end !== undefined) patch.end = toISO(form.end);
       if (form.currency !== undefined) patch.currency = form.currency === 'EUR' ? 'EUR' : '';
 
-      callBackend('updateTaskFields', [task.rowNum, patch, state.connectedSheetId],
+      // The key names the deliverable as the SHEET still has it: the snapshot
+      // holds the ref and title from before an edit, which is what is in the
+      // cell until this very write lands.
+      callBackend('updateTaskFields', [key || rowKey(task, snapshot), patch, state.connectedSheetId],
         function () {
           updateStatus('Connected', 'connected');
           showFloatingToast('Deliverable saved', 'success');
@@ -4050,7 +4129,7 @@
 
     function syncTaskRemovalToBackend(task, entry) {
       updateStatus('Removing…', 'syncing');
-      callBackend('deleteTask', [task.rowNum, state.connectedSheetId],
+      callBackend('deleteTask', [rowKey(task), state.connectedSheetId],
         function () { updateStatus('Connected', 'connected'); },
         function (err) {
           updateStatus('Remove failed', 'error');
@@ -4064,7 +4143,7 @@
     /** Restores a parked row by writing its dates back. */
     function syncTaskRestoreToBackend(task) {
       updateStatus('Restoring…', 'syncing');
-      callBackend('updateTaskFields', [task.rowNum,
+      callBackend('updateTaskFields', [rowKey(task),
         { start: toISO(task.start), end: toISO(task.end) }, state.connectedSheetId],
         function () { updateStatus('Connected', 'connected'); },
         function (err) {
@@ -4075,7 +4154,11 @@
 
     function syncBatchDatesToBackend(updates, label, entry, snapshot) {
       updateStatus('Rescheduling…', 'syncing');
-      callBackend('updateTaskDatesBatch', [updates, state.connectedSheetId],
+      var keyed = updates.map(function (u) {
+        var task = findTask(null, u.rowNum);
+        return { rowNum: task ? rowKey(task) : u.rowNum, start: u.start, end: u.end };
+      });
+      callBackend('updateTaskDatesBatch', [keyed, state.connectedSheetId],
         function (res) {
           updateStatus('Connected', 'connected');
           showFloatingToast((label || 'Rescheduled') + ' — ' + ((res && res.count) || updates.length) +
@@ -4779,7 +4862,7 @@
       var pending = changes.length;
       var failed = 0;
       changes.forEach(function (c) {
-        callBackend('updateTaskFields', [c.task.rowNum, { consumed: c.after }, state.connectedSheetId],
+        callBackend('updateTaskFields', [rowKey(c.task), { consumed: c.after }, state.connectedSheetId],
           function () {
             if (--pending === 0 && !failed) {
               updateStatus('Connected', 'connected');
@@ -4820,11 +4903,11 @@
         return;
       }
       updateStatus('Adding to baseline…', 'syncing');
-      callBackend('addToBaseline', [[task.rowNum], state.connectedSheetId],
+      callBackend('addToBaseline', [[rowKey(task)], state.connectedSheetId],
         function (res) {
           updateStatus('Connected', 'connected');
           var item = {
-            rowNum: task.rowNum, trackId: task.trackId, title: task.title,
+            rowNum: task.rowNum, ref: task.ref, trackId: task.trackId, title: task.title,
             start: task.start, end: task.end, amount: task.amount
           };
           state.baseline.items.push(item);

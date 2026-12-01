@@ -173,7 +173,7 @@ tabs = [
     ("mg-hc", "Yes, row 1", "Same shape. Drawn as an orange dotted line with an H/C badge."),
     ("tracks", "Written by the tool", "OPTIONAL. A = line id, B = label, C = order, D = stage. Holds the top-to-bottom order of the chart rows. Rewritten whenever you drag a row to a new position; you never have to type in it."),
     ("capacity", "Yes, row 1", "OPTIONAL. A = unit, B = from, C = to, D = FTE. How many people a unit has over a period; rows for one unit add up. Drives the over-capacity warnings and the Capacity view."),
-    ("baseline", "Written by the tool", "OPTIONAL. Filled in when you press \u201cCapture baseline\u201d. Freezes the plan so the Drift view can show what moved since."),
+    ("baseline", "Written by the tool", "OPTIONAL. Filled in when you press \u201cCapture baseline\u201d. Freezes the plan so the Drift view can show what moved since. Matched by Ref, so rows can be inserted in the plan afterwards."),
 ]
 for name, hdr, desc in tabs:
     put(f"B{r}", name, bold=True)
@@ -535,8 +535,9 @@ cap.merge_cells(start_row=2, start_column=6, end_row=9, end_column=6)
 
 # ---------------------------------------------------------------- baseline ---
 base = wb.create_sheet("baseline")
-base_headers = ["Plan row", "Track", "Title", "Start", "End", "Amount", "Captured at"]
-for i, (h, w) in enumerate(zip(base_headers, [10, 12, 40, 12, 12, 12, 13]), start=1):
+# Ref comes last so that a baseline captured before it existed reads the same.
+base_headers = ["Plan row", "Track", "Title", "Start", "End", "Amount", "Captured at", "Ref"]
+for i, (h, w) in enumerate(zip(base_headers, [10, 12, 40, 12, 12, 12, 13, 10]), start=1):
     base.cell(row=1, column=i, value=h)
     base.column_dimensions[get_column_letter(i)].width = w
 base.column_dimensions["I"].width = 70
@@ -547,6 +548,8 @@ base_note = base.cell(row=2, column=9,
           "the planner's Drift view and today's dates and amounts are frozen here. From then on every bar "
           "shows a hollow ghost where it used to sit, and the Drift view lists what slipped, by how many "
           "days, and how much effort was added or removed. Re-capturing overwrites it; clearing empties it. "
+          "Each entry is matched to its deliverable by REF, so you can insert or delete rows in the plan tab "
+          "afterwards: \u201cPlan row\u201d is only where it sat at capture time. "
           "Leave the tab out entirely and the planner just creates it when you first capture.")
 base_note.font = Font(name=FONT, size=10, italic=True, color=MUTED)
 base_note.alignment = Alignment(vertical="top", wrap_text=True)
