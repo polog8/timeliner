@@ -49,11 +49,22 @@ is simply not drawn. Extra tabs of your own are safe — only these five are rea
 | J | Status | Free column, **ignored** by the planner. |
 | K | Currency | `EUR` (or `euro`, `€`) marks a monetary item. Anything else, blank included, means man-hours. |
 | L | Unit | Department or team. Drives the filter chips and colours. Blank becomes `Unassigned`. |
-| M | Consumed | Hours actually booked, cumulative since the deliverable started. Fills the bar against the plan. |
+| M | Consumed | Hours actually booked, **cumulative** since the deliverable started. Fills the bar against the plan. Read **only under this header** (or Spent, Booked, Consommé): without it booking is off, rather than written into a column of yours. |
 
-Columns can be moved if you rename the header — the planner recognises `Title/Titre`,
-`Line/Track/Lane`, `Stage/Phase`, `Amount/Montant`, `Start/Debut`, `End/Fin`, `Currency/Devise`,
-`Unit/Departement` among others. Leave the layout alone and you never have to think about it.
+Columns are found by their header, so they can be moved — the planner recognises
+`Title/Titre`, `Line/Track/Lane`, `Stage/Phase`, `Amount/Montant`, `Start/Début/Date de début`,
+`End/Fin/Date de fin`, `Currency/Devise`, `Unit/Département`, `Consumed/Consommé` among
+others. Three rules keep this safe:
+
+- the **first** column with a recognised header wins, so a later column of yours never
+  takes a field over;
+- a column whose header is not recognised is read at its usual position **only if** no
+  recognised column sits there — otherwise the field counts as missing, and a missing
+  Start or End stops the load with a message rather than reading the wrong column;
+- headers that could name a column of your own are not recognised at all: `Nom`, `Name`,
+  `Code`, `Item`, `Done`, `Actual`, `Réalisé`. Call your own columns what you like.
+
+The planner's **Data check** (⚠ in the toolbar) lists the column each field was read from.
 
 ## The four rules that matter
 
@@ -106,9 +117,10 @@ recomputed from `plan` with formulas, so you can confirm the numbers the planner
 **`tracks`** holds the top-to-bottom order of the chart rows, one entry per row,
 numbered in tens. The planner writes it: drop a bar on the seam between two rows and the
 row moves there, and the whole tab is rewritten to match. You never have to type in it.
-`Label`, if you do fill one in, is shown instead of the id. `Stage` overrides the stage
-the row's first deliverable declares. A row listed here but used by nobody is simply not
-drawn. Delete the tab and the order falls back to the order deliverables appear in the
+`Label`, if you do fill one in, is shown instead of the id. `Stage` is used only for a row
+none of whose deliverables states a stage — the plan tab always decides. (It used to win,
+and since moving a row rewrites this tab, a stage changed afterwards went back on reload.)
+A row listed here but used by nobody is simply not drawn. Delete the tab and the order falls back to the order deliverables appear in the
 plan — a row the tab says nothing about keeps its place in that order, so a half-filled
 tab moves exactly the rows it names and nothing else.
 
@@ -167,12 +179,28 @@ The planner writes back to the `plan` tab:
 - add a single deliverable to the baseline from the editor, which freezes it at today's
   dates and leaves every earlier commitment untouched — re-capturing the whole plan
   would quietly adopt every slip since;
-- *Remove from chart* blanks the two date cells only. The row, its title and its
-  amount stay in the sheet, and setting dates again brings it straight back — nothing
-  is deleted and no row number shifts under anyone else's open session;
+- *Remove from chart* blanks the two date cells only, and leaves a note on the start
+  cell with the dates it had. The row, its title and its amount stay in the sheet, and
+  setting dates again brings it straight back — nothing is deleted and no row number
+  shifts under anyone else's open session;
+- a cell holding a **formula** is never overwritten: the planner writes the other cells
+  and says which one it kept. A date computed by a formula follows what it is computed
+  from, so it cannot be dragged on its own;
 - when deliverables overlap on a track, the collision badge proposes a forward-only
   cascade that clears every overlap while keeping each duration, previewed before it
   is applied and undone in one step.
+
+## The data check
+
+When the planner loads, it looks for what makes the chart wrong without anything
+looking broken, and shows a ⚠ badge with the rows to look at. It never changes the
+sheet for you. It reports, among others: a ref used by several rows (a copied row), a
+deliverable without a ref, refs stored as numbers, a stage spelt differently from the
+`stages` tab or missing, one unit spelt two ways, work in a unit absent from
+`capacity`, a capacity typed in hours, a currency it does not recognise, a large amount
+with no currency, a negative amount, an ambiguous amount or date typed as text, a date
+it cannot read, a year outside 2000–2100, a header row that is missing, a tab read under
+a near name, and a Line still named after a ref that was renamed in the sheet.
 
 ## Rebuilding
 

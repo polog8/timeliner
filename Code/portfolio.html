@@ -595,6 +595,7 @@
         });
         return {
           id: p.id || ('plan_' + idx),
+          url: p.url || '',
           person: p.person || 'Unassigned',
           subject: p.subject || 'Unsorted',
           unit: p.unit || '',
@@ -630,6 +631,7 @@
         };
       });
 
+      settleNamesAndDuplicates();
       var failed = state.plans.filter(function (p) { return !p.ok; });
       updateStatus(failed.length ? (failed.length + ' plan(s) unreadable') : 'Loaded',
                    failed.length ? 'error' : 'connected');
@@ -648,7 +650,43 @@
     }
 
     function countDeliverables() {
-      return state.plans.reduce(function (n, p) { return n + p.tasks.length; }, 0);
+      return state.plans.reduce(function (n, p) { return n + (p.duplicateOf ? 0 : p.tasks.length); }, 0);
+    }
+
+    /** Lowercase, single-spaced, trimmed: what a person reads as "the same". */
+    function looseKey(value) {
+      return String(value === null || value === undefined ? '' : value).toLowerCase().replace(/\s+/g, ' ').trim();
+    }
+
+    /** The spreadsheet a registry entry points at, whatever form its link takes. */
+    function sheetKeyOf(url) {
+      var m = String(url || '').match(/\/d\/([a-zA-Z0-9-_]+)/);
+      return m ? m[1] : String(url || '').trim();
+    }
+
+    /**
+     * Two spellings of one name that differ only by case or spaces are one
+     * person (or one subject): the first spelling met is kept for both. And a
+     * sheet registered twice is counted once - the second entry is reported,
+     * not added, since adding it doubled every total it fed.
+     */
+    function settleNamesAndDuplicates() {
+      ['person', 'subject'].forEach(function (field) {
+        var first = {};
+        state.plans.forEach(function (p) {
+          var k = looseKey(p[field]);
+          if (!first[k]) first[k] = p[field];
+          p[field] = first[k];
+        });
+      });
+      var bySheet = {};
+      state.plans.forEach(function (p) {
+        var key = sheetKeyOf(p.url);
+        p.duplicateOf = null;
+        if (!key) return;
+        if (bySheet[key]) p.duplicateOf = bySheet[key];
+        else bySheet[key] = p;
+      });
     }
 
     function computeBounds() {
@@ -710,14 +748,49 @@
       var term = state.searchTerm;
       var out = [];
       state.plans.forEach(function (plan) {
+        if (plan.duplicateOf) return;
         plan.tasks.forEach(function (task) {
           if (term && !matchesSearch(task, plan, term)) return;
           if (state.units.length && !state.selectedUnits.has(task.unit)) return;
-          if (state.ownUnitOnly && plan.unit && task.unit !== plan.unit) return;
+          if (state.ownUnitOnly && !inOwnUnit(task, plan)) return;
           out.push({ task: task, plan: plan });
         });
       });
       return out;
+    }
+
+    /**
+     * Whether a deliverable belongs to the unit its plan's person is in.
+     * Compared without case or extra spaces: "software" in the registry used
+     * to hide every deliverable of a plan whose sheet says "Software".
+     */
+    function inOwnUnit(task, plan) {
+      return !plan.unit || looseKey(task.unit) === looseKey(plan.unit);
+    }
+
+    /**
+     * What the page should say about the plans before drawing them: the ones
+     * nobody can open, the ones registered twice, and - with "only each
+     * person's own unit" on - the ones left with nothing, so a plan never just
+     * vanishes without a word.
+     */
+    function planNotices() {
+      var notes = [];
+      state.plans.forEach(function (p) {
+        if (!p.ok) {
+          notes.push(p.person + ' · ' + p.subject + ' — could not be read: ' + p.error);
+        } else if (p.duplicateOf) {
+          notes.push(p.person + ' · ' + p.subject + ' — the same sheet as ' + p.duplicateOf.person + ' · ' +
+            p.duplicateOf.subject + ': counted once');
+        } else if (state.ownUnitOnly && p.unit && p.tasks.length &&
+                   !p.tasks.some(function (t) { return inOwnUnit(t, p); })) {
+          var units = [];
+          p.tasks.forEach(function (t) { if (units.indexOf(t.unit) === -1) units.push(t.unit); });
+          notes.push(p.person + ' · ' + p.subject + ' — nothing in unit “' + p.unit + '” (this sheet uses: ' +
+            units.join(', ') + ')');
+        }
+      });
+      return notes;
     }
 
     /**
@@ -1138,10 +1211,10 @@
       inner.style.width = (state.totalDays * state.dayWidth) + 'px';
       layer.innerHTML = '';
 
-      var broken = state.plans.filter(function (p) { return !p.ok; });
+      var notices = planNotices();
       var tree = buildTree();
 
-      if (!tree.length && !broken.length) {
+      if (!tree.length && !notices.length) {
         renderEmpty(state.registry.length ? 'Nothing matches' : 'No plan registered yet',
           state.registry.length
             ? 'No deliverable matches the current search, unit filter or view.'
@@ -1150,9 +1223,9 @@
       }
       renderEmpty(null);
 
-      // A plan nobody can open is said so once, at the top, rather than
-      // disappearing into whichever branch it would have belonged to.
-      if (broken.length) layer.appendChild(brokenBlock(broken));
+      // Said once, at the top, rather than lost in whichever branch the plan
+      // would have belonged to.
+      if (notices.length) layer.appendChild(noticeBlock(notices));
 
       (function walk(nodes) {
         nodes.forEach(function (node) {
@@ -1169,22 +1242,23 @@
       })(tree);
     }
 
-    function brokenBlock(broken) {
+    function noticeBlock(notices) {
       var wrap = document.createElement('div');
       var head = document.createElement('div');
       head.className = 'node-header level-subject';
       head.style.background = '#fef2f2';
       head.innerHTML = '<div class="node-inner" style="background:#fee2e2;color:#991b1b;border-color:#fecaca">' +
         '<span class="caret" style="visibility:hidden">▼</span>' +
-        '<span class="node-title">⚠ ' + broken.length + ' plan(s) could not be read</span></div>';
+        '<span class="node-title">⚠ ' + notices.length + ' plan(s) to look at</span></div>';
       wrap.appendChild(head);
-      broken.forEach(function (p) {
+      notices.forEach(function (text) {
         var row = document.createElement('div');
         row.className = 'grid-row';
         var msg = document.createElement('div');
         msg.className = 'line-label';
         msg.style.cssText += 'opacity:1;color:#991b1b;border-color:#fecaca;background:#fff;max-width:calc(100vw - 60px);overflow:hidden;text-overflow:ellipsis;';
-        msg.innerText = (p.person || '?') + ' · ' + (p.subject || '?') + ' — ' + p.error;
+        msg.innerText = text;
+        msg.title = text;
         row.appendChild(msg);
         wrap.appendChild(row);
       });
@@ -1494,7 +1568,14 @@
 
       draftPlans.forEach(function (plan, i) {
         var live = plan.id && known[plan.id];
-        var status = !live
+        // The same sheet higher up the list: say so here, where it is fixed.
+        var twin = -1;
+        for (var j = 0; j < i; j++) {
+          if (plan.url && sheetKeyOf(draftPlans[j].url) === sheetKeyOf(plan.url)) { twin = j; break; }
+        }
+        var status = twin !== -1
+          ? '<span class="text-amber-700 font-semibold">same sheet as row ' + (twin + 1) + ' — counted once</span>'
+          : !live
           ? '<span class="text-slate-400">not loaded yet</span>'
           : (live.ok
               ? '<span class="text-emerald-700 font-semibold">' + escapeHtml(live.sheetName || 'ok') + '</span>'

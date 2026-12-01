@@ -25,6 +25,7 @@ var SHEET_NAMES = {
   MG_HC: 'mg-hc',
   CAPACITY: 'capacity',
   BASELINE: 'baseline',
+  BASELINE_PREVIOUS: 'baseline-previous',
   TRACKS: 'tracks'
 };
 
@@ -55,7 +56,16 @@ var GATE_SOURCES = [
   { sheet: SHEET_NAMES.MG_HC, type: 'hc_maturity', isHc: true }
 ];
 
-/** Zero-based fallback positions in the `plan` sheet. */
+/**
+ * Zero-based fallback positions in the `plan` sheet, used only when a column's
+ * header is not recognised AND nothing recognised sits at that position. They
+ * are what the first version read, so a sheet built for it keeps working.
+ *
+ * Consumed has none on purpose: it came later, so in an older sheet column M
+ * belongs to somebody else - a budget, a checkbox - and reading it as booked
+ * hours, then writing hours over it, is exactly what must not happen. It is
+ * read only when a column is headed for it.
+ */
 var PLAN_DEFAULT_COLS = {
   ref: 0,
   title: 1,
@@ -66,31 +76,48 @@ var PLAN_DEFAULT_COLS = {
   end: 6,
   comment: 7,
   currency: 10,
-  unit: 11,
-  consumed: 12
+  unit: 11
+};
+
+/** Every field of a deliverable, in sheet order. */
+var PLAN_FIELDS = ['ref', 'title', 'trackId', 'stage', 'amount', 'start', 'end', 'comment', 'currency', 'unit', 'consumed'];
+
+/** Without these the plan cannot be drawn at all. */
+var REQUIRED_PLAN_FIELDS = ['start', 'end'];
+
+/** What each field is called when a message has to name it. */
+var FIELD_LABELS = {
+  ref: 'Ref', title: 'Title', trackId: 'Line', stage: 'Stage', amount: 'Amount',
+  start: 'Start', end: 'End', comment: 'Comment', currency: 'Currency', unit: 'Unit', consumed: 'Consumed'
 };
 
 /**
- * Header labels (lowercase) that relocate a column.
+ * Header labels (lowercase, compared whole) that relocate a column.
  *
  * `ref` and `trackId` are kept strictly apart. They used to share aliases, so a
  * sheet whose column A was headed "Ref" or "ID" had its TRACK column silently
  * pointed at column A: an explicit track sitting in column C was ignored, and
  * moving a deliverable wrote the new track over the reference. A track the
  * sheet states explicitly must always win.
+ *
+ * Nothing here may plausibly name somebody's own column. "Nom" is the person
+ * in charge as often as the deliverable, "Code" a cost code, "Done" or
+ * "Réalisé" a status checkbox, "Actual" a date: each of those once took over a
+ * column and then had the planner write into it.
  */
 var COLUMN_ALIASES = {
-  ref: ['ref', 'reference', 'id', 'item', 'code', 'no', 'n°'],
-  title: ['title', 'deliverable', 'titre', 'livrable', 'name', 'nom'],
+  ref: ['ref', 'reference', 'référence', 'id', 'n°'],
+  title: ['title', 'deliverable', 'titre', 'livrable', 'intitulé', 'intitule', 'désignation', 'designation'],
   trackId: ['line', 'track', 'track id', 'trackid', 'lane', 'piste', 'ligne'],
   stage: ['stage', 'phase', 'etape', 'étape', 'section'],
   amount: ['amount', 'mh', 'effort', 'montant', 'charge', 'quantity', 'qty'],
-  start: ['start', 'start date', 'debut', 'début', 'date debut', 'date début'],
-  end: ['end', 'end date', 'fin', 'date fin', 'finish'],
+  start: ['start', 'start date', 'debut', 'début', 'date debut', 'date début', 'date de debut', 'date de début'],
+  end: ['end', 'end date', 'fin', 'date fin', 'date de fin', 'finish'],
   comment: ['comment', 'comments', 'commentaire', 'note', 'notes', 'remark'],
   currency: ['currency', 'moneda', 'curr', 'devise', 'unite monetaire'],
   unit: ['unit', 'unidad', 'unite', 'unité', 'dept', 'department', 'departement', 'département', 'service', 'equipe', 'équipe', 'team'],
-  consumed: ['consumed', 'spent', 'actual', 'consomme', 'consommé', 'realise', 'réalisé', 'passe', 'passé', 'done']
+  consumed: ['consumed', 'spent', 'booked', 'consomme', 'consommé', 'temps passe', 'temps passé',
+             'heures consommees', 'heures consommées']
 };
 
 var MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -199,26 +226,70 @@ function readBlock_(sheet, startRow, startCol, numRows, numCols) {
  * Resolves the zero-based index of every logical plan column, starting from
  * the default layout and letting recognised header labels override it.
  */
-function resolvePlanColumns_(planSheet) {
+/**
+ * Where each field of a deliverable lives in the `plan` tab, and how that was
+ * decided. A header wins over a position, the FIRST header recognised for a
+ * field wins over any later one, and a fallback position is used only when the
+ * column there is not recognised as something else. A field with no column at
+ * all gets -1, which reads as empty and is refused on write.
+ *
+ * Returns {cols, labels, byPosition, missing}: `labels` is the header text
+ * each field was read under, `byPosition` the fields found only by position
+ * (worth checking), `missing` those not found at all.
+ */
+function describePlanColumns_(planSheet) {
+  var header = readBlock_(planSheet, 1, 1, 1, planSheet.getMaxColumns())[0] || [];
   var cols = {};
-  for (var key in PLAN_DEFAULT_COLS) {
-    if (PLAN_DEFAULT_COLS.hasOwnProperty(key)) cols[key] = PLAN_DEFAULT_COLS[key];
-  }
-  var headerRow = readBlock_(planSheet, 1, 1, 1, planSheet.getMaxColumns());
-  if (!headerRow.length) return cols;
+  var labels = {};
+  var claimed = {};
 
-  headerRow[0].forEach(function (cell, idx) {
+  header.forEach(function (cell, idx) {
     var label = normalizeLabel_(cell);
     if (label === '') return;
     for (var key in COLUMN_ALIASES) {
       if (!COLUMN_ALIASES.hasOwnProperty(key)) continue;
-      if (COLUMN_ALIASES[key].indexOf(label) !== -1) {
+      if (COLUMN_ALIASES[key].indexOf(label) === -1) continue;
+      // A second "Title" column is still somebody's column: it is claimed, so
+      // no fallback lands on it, but the first one keeps the field.
+      claimed[idx] = true;
+      if (cols[key] === undefined) {
         cols[key] = idx;
-        return;
+        labels[key] = cleanString_(cell);
       }
+      return;
     }
   });
-  return cols;
+
+  var byPosition = [];
+  var missing = [];
+  PLAN_FIELDS.forEach(function (key) {
+    if (cols[key] !== undefined) return;
+    var at = PLAN_DEFAULT_COLS[key];
+    if (at === undefined || at >= header.length || claimed[at]) {
+      cols[key] = -1;
+      missing.push(key);
+      return;
+    }
+    cols[key] = at;
+    labels[key] = cleanString_(header[at]);
+    byPosition.push(key);
+  });
+
+  return { cols: cols, labels: labels, byPosition: byPosition, missing: missing };
+}
+
+function resolvePlanColumns_(planSheet) {
+  return describePlanColumns_(planSheet).cols;
+}
+
+/** Refuses to go on without the columns nothing can be drawn without. */
+function requirePlanColumns_(cols) {
+  var absent = REQUIRED_PLAN_FIELDS.filter(function (key) { return !(cols[key] >= 0); });
+  if (!absent.length) return;
+  throw new Error('The "plan" tab has no ' + absent.map(function (k) { return FIELD_LABELS[k]; }).join(' / ') +
+    ' column that the planner can recognise. Head the date columns "Start" and "End" ' +
+    '(or "Début" and "Fin") - a column whose header is not recognised is only read at its usual ' +
+    'position, and here that position holds another column.');
 }
 
 function normalizeLabel_(value) {
@@ -238,7 +309,7 @@ function normalizeLabel_(value) {
 function getPlannerData(sheetIdOrUrl) {
   var ss = getSpreadsheet(sheetIdOrUrl);
   var stages = readStages_(ss);
-  var planSheet = ss.getSheetByName(SHEET_NAMES.PLAN);
+  var planSheet = findSheet_(ss, SHEET_NAMES.PLAN);
 
   if (!planSheet) {
     throw new Error('Sheet "' + SHEET_NAMES.PLAN + '" not found in "' + ss.getName() +
@@ -263,13 +334,16 @@ function getPlannerData(sheetIdOrUrl) {
   var planLastRow = planSheet.getLastRow();
   if (planLastRow < 2) return emptyResult;
 
-  var cols = resolvePlanColumns_(planSheet);
+  var described = describePlanColumns_(planSheet);
+  var cols = described.cols;
+  requirePlanColumns_(cols);
   var neededCols = 1;
   for (var key in cols) {
     if (cols.hasOwnProperty(key)) neededCols = Math.max(neededCols, cols[key] + 1);
   }
 
   var planData = readBlock_(planSheet, 2, 1, planLastRow - 1, neededCols);
+  var unreadable = [];
   var tasks = [];
   var yRows = [];
   var units = [];
@@ -290,6 +364,7 @@ function getPlannerData(sheetIdOrUrl) {
     var endDate = parseDateVal(endVal);
     if (!startDate || !endDate) {
       skippedRows++;
+      unreadable.push({ row: rowNum, start: startDate ? '' : cleanString_(startVal), end: endDate ? '' : cleanString_(endVal) });
       return;
     }
     // A backwards range is a data-entry slip, not a reason to drop the row.
@@ -334,11 +409,13 @@ function getPlannerData(sheetIdOrUrl) {
     });
   });
 
-  // A declared track carries the stage its tab states, which beats whatever
-  // the first deliverable happened to say.
+  // The plan decides a line's stage. The tracks tab only fills in for a line
+  // none of whose deliverables states one: it used to override the plan, and
+  // since moving a line writes the tab, a stage changed afterwards - in the
+  // sheet or in the editor - quietly went back on the next reload.
   var declaredTracks = readTracks_(ss);
   declaredTracks.forEach(function (t) {
-    if (t.stage !== '') trackStageMap[t.trackId] = t.stage;
+    if (t.stage !== '' && !trackStageMap[t.trackId]) trackStageMap[t.trackId] = t.stage;
   });
 
   // Normalise every task of a track onto that track's stage.
@@ -365,9 +442,337 @@ function getPlannerData(sheetIdOrUrl) {
     baseline: resolveBaseline_(readBaseline_(ss), indexPlanRows_(planData, cols)),
     tracks: readTracks_(ss),
     skippedRows: skippedRows,
+    columns: columnsForDisplay_(described),
+    previousBaseline: readPreviousBaseline_(ss),
+    checks: checkPlan_({
+      ss: ss, planSheet: planSheet, described: described, rows: planData, tasks: tasks,
+      stages: stages, unreadable: unreadable
+    }),
     sheetName: ss.getName(),
     sheetId: ss.getId()
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Data check                                                          */
+/* ------------------------------------------------------------------ */
+
+/** Tabs the planner reads, by the name it expects them under. */
+var KNOWN_TABS = [SHEET_NAMES.PLAN, SHEET_NAMES.STAGES, SHEET_NAMES.GATES_SYSTEM, SHEET_NAMES.GATES_HC,
+                  SHEET_NAMES.MG_HC, SHEET_NAMES.CAPACITY, SHEET_NAMES.TRACKS, SHEET_NAMES.BASELINE];
+
+/** Values a Currency cell may hold for work counted in hours. */
+var HOUR_CURRENCIES = ['', 'mh', 'h', 'hours', 'hrs', 'heures', 'man-hours', 'man hours', 'hh'];
+
+/**
+ * Looks for the mistakes that make the chart wrong WITHOUT anything looking
+ * broken - a ref copied with its row, money counted as hours, a stage written
+ * with a capital, a date the sheet stored as text and the planner reads
+ * day-first. Each finding names the sheet rows, so it can be found and fixed
+ * where it was made.
+ *
+ * Returns [{level, code, title, detail, rows}]: 'warn' is probably wrong,
+ * 'info' is worth knowing.
+ */
+function checkPlan_(ctx) {
+  var out = [];
+  var cols = ctx.described.cols;
+  var add = function (level, code, title, detail, rows) {
+    out.push({ level: level, code: code, title: title, detail: detail || '', rows: (rows || []).slice(0, 60) });
+  };
+  var rowsOf = function (list) { return list.map(function (x) { return x.row; }); };
+  var raw = [];
+  (ctx.rows || []).forEach(function (row, i) {
+    if (isRowEmpty_(row)) return;
+    raw.push({
+      row: i + 2,
+      ref: pick_(row, cols.ref), title: pick_(row, cols.title), stage: pick_(row, cols.stage),
+      amount: pick_(row, cols.amount), start: pick_(row, cols.start), end: pick_(row, cols.end),
+      currency: pick_(row, cols.currency), unit: pick_(row, cols.unit)
+    });
+  });
+  var byRow = {};
+  (ctx.tasks || []).forEach(function (t) { byRow[t.rowNum] = t; });
+
+  // ---- tabs and columns ----
+  KNOWN_TABS.forEach(function (name) {
+    if (ctx.ss.getSheetByName(name)) return;
+    var loose = findSheet_(ctx.ss, name);
+    if (loose) add('info', 'tab-name', 'Tab “' + loose.getName() + '” is read as “' + name + '”',
+      'Its name differs only by case, spaces or hyphens.');
+  });
+  var described = ctx.described;
+  var recognised = PLAN_FIELDS.filter(function (k) {
+    return cols[k] >= 0 && described.byPosition.indexOf(k) === -1;
+  });
+  if (!recognised.length && ctx.planSheet.getLastRow() >= 1) {
+    var first = readBlock_(ctx.planSheet, 1, 1, 1, Math.max(cols.start, cols.end) + 1)[0] || [];
+    if (parseDateVal(pick_(first, cols.start)) && parseDateVal(pick_(first, cols.end))) {
+      add('warn', 'header-row', 'Row 1 holds a deliverable, not the column headers',
+        'Row 1 is always read as the headers, so this deliverable is not drawn. Insert a header row above it.', [1]);
+    }
+  }
+  var positional = described.byPosition.filter(function (k) {
+    return raw.some(function (r) { return cleanString_(r[k]) !== ''; });
+  });
+  if (positional.length && recognised.length) {
+    add('info', 'by-position', 'Some columns are read by their position, not their header',
+      positional.map(function (k) {
+        return FIELD_LABELS[k] + ' = column ' + columnLetter_(cols[k]) +
+          (described.labels[k] ? ' (“' + described.labels[k] + '”)' : ' (no header)');
+      }).join(' · ') + '. Rename the header if one of them is not what it says.');
+  }
+  if (described.missing.indexOf('ref') !== -1) {
+    add('warn', 'no-ref-column', 'No Ref column',
+      'Lines are then named Track_1, Track_2… after their position, and renamed whenever a row is inserted above.');
+  }
+  if (described.missing.indexOf('consumed') !== -1) {
+    add('info', 'no-consumed-column', 'No Consumed column: booking effort is off',
+      'Add a column headed “Consumed” to book the hours spent.');
+  }
+  if (described.missing.indexOf('trackId') !== -1) {
+    add('info', 'no-line-column', 'No Line column: deliverables cannot share a line',
+      'Each one gets a line of its own. Add a column headed “Line” to group them.');
+  }
+
+  // ---- refs ----
+  var refs = {};
+  raw.forEach(function (r) {
+    var ref = cleanString_(r.ref);
+    if (ref) (refs[ref] = refs[ref] || []).push(r.row);
+  });
+  Object.keys(refs).forEach(function (ref) {
+    if (refs[ref].length < 2) return;
+    add('warn', 'dup-ref', 'Ref “' + ref + '” is used by ' + refs[ref].length + ' rows',
+      'A row copied without changing its ref? Deliverables with one ref share a line and cannot be told apart.', refs[ref]);
+  });
+  var noRef = raw.filter(function (r) { return byRow[r.row] && cleanString_(r.ref) === ''; });
+  if (noRef.length && described.missing.indexOf('ref') === -1) {
+    add('warn', 'empty-ref', noRef.length + ' deliverable(s) without a ref',
+      'Their lines are named after their position and change when a row is inserted above.', rowsOf(noRef));
+  }
+  // A Line naming a ref that no row has any more: the ref was renamed in the
+  // sheet, and the deliverables that followed it are now on a line of their
+  // own. Only names that look like this sheet's refs are considered, so line
+  // names of the first version (TRK-01...) are not taken for lost refs.
+  var prefixOf = function (v) { return String(v).replace(/\d.*$/, ''); };
+  var refPrefixes = {};
+  Object.keys(refs).forEach(function (ref) { if (prefixOf(ref)) refPrefixes[prefixOf(ref)] = true; });
+  var lost = {};
+  (ctx.rows || []).forEach(function (row, i) {
+    var line = cleanString_(pick_(row, cols.trackId));
+    if (!line || refs[line] || !refPrefixes[prefixOf(line)] || !byRow[i + 2]) return;
+    (lost[line] = lost[line] || []).push(i + 2);
+  });
+  Object.keys(lost).forEach(function (line) {
+    add('warn', 'lost-line', 'Line \u201c' + line + '\u201d is named after a ref no row has any more',
+      'Was that ref renamed in the sheet? These deliverables no longer share its line. Put the new ref in their Line cell.', lost[line]);
+  });
+  var numericRef = raw.filter(function (r) { return typeof r.ref === 'number'; });
+  if (numericRef.length) {
+    add('info', 'numeric-ref', numericRef.length + ' ref(s) stored as numbers',
+      'The sheet turns a ref like 1.10 into the number 1.1. Format the Ref column as plain text.', rowsOf(numericRef));
+  }
+
+  // ---- stages ----
+  var stageSet = {};
+  var stageLoose = {};
+  (ctx.stages || []).forEach(function (st) { stageSet[st] = true; stageLoose[looseName_(st)] = st; });
+  if ((ctx.stages || []).length && ['stage', 'stages', 'phase', 'phases', 'etape', 'etapes', 'étape', 'étapes']
+      .indexOf(String(ctx.stages[0]).toLowerCase()) !== -1) {
+    add('warn', 'stages-header', 'The stages tab starts with “' + ctx.stages[0] + '”',
+      'That tab has no header row: row 1 is already a stage. Delete it if it is a title.');
+  }
+  var unknownStages = {};
+  var noStage = [];
+  (ctx.tasks || []).forEach(function (t) {
+    if (t.stage === '') { noStage.push(t.rowNum); return; }
+    if ((ctx.stages || []).length && !stageSet[t.stage]) (unknownStages[t.stage] = unknownStages[t.stage] || []).push(t.rowNum);
+  });
+  Object.keys(unknownStages).forEach(function (st) {
+    var near = stageLoose[looseName_(st)];
+    add('warn', 'unknown-stage', near
+      ? 'Stage “' + st + '” is written “' + near + '” in the stages tab'
+      : 'Stage “' + st + '” is not in the stages tab',
+      'Drawn under “Others”.', unknownStages[st]);
+  });
+  if (noStage.length) {
+    add('warn', 'no-stage', noStage.length + ' deliverable(s) without a stage',
+      'Drawn under “Others”. A blank stage is inherited only by deliverables sharing a line; merged cells keep the value in their top row only.', noStage);
+  }
+
+  // ---- units and capacity ----
+  var unitSpellings = {};
+  (ctx.tasks || []).forEach(function (t) {
+    var key = looseName_(t.unit);
+    unitSpellings[key] = unitSpellings[key] || {};
+    unitSpellings[key][t.unit] = true;
+  });
+  Object.keys(unitSpellings).forEach(function (key) {
+    var names = Object.keys(unitSpellings[key]);
+    if (names.length > 1) {
+      add('warn', 'unit-spelling', 'One unit written ' + names.length + ' ways: ' + names.join(' / '),
+        'They count as different units, in the filters and in the capacity check.');
+    }
+  });
+  var capacity = readCapacity_(ctx.ss);
+  if (capacity.length) {
+    var capUnits = {};
+    capacity.forEach(function (c) { capUnits[c.unit] = true; });
+    var uncovered = {};
+    (ctx.tasks || []).forEach(function (t) {
+      if (t.mh > 0 && !capUnits[t.unit]) uncovered[t.unit] = true;
+    });
+    if (Object.keys(uncovered).length) {
+      add('warn', 'no-capacity', 'Work in units with no capacity declared: ' + Object.keys(uncovered).join(', '),
+        'These units are not checked for overload. Check the spelling against the capacity tab.');
+    }
+    capacity.forEach(function (c) {
+      if (c.fte > 50) {
+        add('warn', 'capacity-hours', 'Capacity of ' + c.fte + ' FTE for ' + c.unit,
+          'Typed in hours? 1 FTE is one person full time.');
+      }
+    });
+    capacity.forEach(function (a, i) {
+      capacity.forEach(function (b, j) {
+        if (j <= i || a.unit !== b.unit) return;
+        var from = a.from > b.from ? a.from : b.from;
+        var to = a.to < b.to ? a.to : b.to;
+        if (from <= to) {
+          add('info', 'capacity-overlap', 'Two capacity rows for ' + a.unit + ' overlap from ' + from + ' to ' + to,
+            'They add up: ' + a.fte + ' + ' + b.fte + ' = ' + (a.fte + b.fte) + ' FTE over that period.');
+        }
+      });
+    });
+  }
+
+  // ---- amounts and currency ----
+  var badCurrency = {};
+  var bigNoCurrency = [];
+  var negative = [];
+  var ambiguousAmount = [];
+  raw.forEach(function (r) {
+    var task = byRow[r.row];
+    var cur = cleanString_(r.currency);
+    if (cur !== '' && !isEuroCurrency_(cur) && HOUR_CURRENCIES.indexOf(cur.toLowerCase()) === -1) {
+      (badCurrency[cur] = badCurrency[cur] || []).push(r.row);
+    }
+    if (task && task.currency !== 'EUR' && cur === '' && task.amount >= 5000) bigNoCurrency.push(r.row);
+    if (task && task.amount < 0) negative.push(r.row);
+    if (typeof r.amount === 'string' && /^\s*\d{1,3}([.,]\d{3})+\s*$|\d\s*[kK]\b/.test(r.amount)) {
+      ambiguousAmount.push({ row: r.row, text: r.amount, read: toNumber_(r.amount) });
+    }
+  });
+  Object.keys(badCurrency).forEach(function (cur) {
+    add('warn', 'currency', 'Currency “' + cur + '” is not recognised',
+      'Counted as hours. Only EUR, €, euro and euros mark money.', badCurrency[cur]);
+  });
+  if (bigNoCurrency.length) {
+    add('warn', 'big-no-currency', bigNoCurrency.length + ' large amount(s) with no currency',
+      'Counted as man-hours - 5,000 h or more on one deliverable. If it is money, put EUR in Currency.', bigNoCurrency);
+  }
+  if (negative.length) add('warn', 'negative-amount', negative.length + ' negative amount(s)', 'Subtracted from every total.', negative);
+  ambiguousAmount.forEach(function (a) {
+    add('warn', 'text-amount', 'Amount “' + a.text + '” typed as text is read as ' + a.read,
+      'Type it as a number, without thousands separator or letters.', [a.row]);
+  });
+
+  // ---- dates ----
+  var dayFirst = [];
+  var textDates = [];
+  var outOfRange = [];
+  raw.forEach(function (r) {
+    ['start', 'end'].forEach(function (key) {
+      var v = r[key];
+      if (typeof v !== 'string' || isBlankOrNA_(v)) return;
+      var parsed = parseDateVal(v);
+      if (!parsed) return;
+      var m = v.match(/^\s*(\d{1,2})[\/.\-](\d{1,2})[\/.\-]\d{2,4}/);
+      if (m && +m[1] <= 12 && +m[2] <= 12 && +m[1] !== +m[2]) {
+        dayFirst.push({ row: r.row, text: v, read: formatDateISO(parsed) });
+      } else if (textDates.indexOf(r.row) === -1) {
+        textDates.push(r.row);
+      }
+    });
+    var task = byRow[r.row];
+    if (task && (task.start < '2000' || task.end > '2100')) outOfRange.push(r.row);
+  });
+  dayFirst.forEach(function (d) {
+    add('warn', 'day-first', 'Date “' + d.text + '” typed as text is read day first: ' + d.read,
+      'Type real dates, or day/month/year.', [d.row]);
+  });
+  if (textDates.length) {
+    add('info', 'text-date', textDates.length + ' row(s) with dates typed as text',
+      'They are read, but real dates are safer: the sheet can sort, filter and compute with them.', textDates);
+  }
+  (ctx.unreadable || []).forEach(function (u) {
+    add('warn', 'unreadable-date', 'Row ' + u.row + ' is not drawn: date “' + (u.start || u.end) + '” cannot be read',
+      'Type a real date, or N/A to park the row on purpose.', [u.row]);
+  });
+  if (outOfRange.length) {
+    add('warn', 'date-range', outOfRange.length + ' deliverable(s) dated before 2000 or after 2100',
+      'A typo in the year? It stretches the whole timeline.', outOfRange);
+  }
+
+  // ---- formulas ----
+  var formulaCells = 0;
+  var lastRow = ctx.planSheet.getLastRow();
+  if (lastRow >= 2) {
+    ['start', 'end', 'amount', 'consumed'].forEach(function (key) {
+      if (!(cols[key] >= 0)) return;
+      ctx.planSheet.getRange(2, cols[key] + 1, lastRow - 1, 1).getFormulas().forEach(function (f) {
+        if (f[0] !== '') formulaCells++;
+      });
+    });
+  }
+  if (formulaCells) {
+    add('info', 'formulas', formulaCells + ' date or amount cell(s) computed by formulas',
+      'The planner never overwrites a formula: a computed date cannot be dragged - change what it is computed from.');
+  }
+
+  // ---- tracks tab ----
+  var tracksSheet = findSheet_(ctx.ss, SHEET_NAMES.TRACKS);
+  if (tracksSheet && tracksSheet.getLastRow() >= 2) {
+    var badOrder = [];
+    readBlock_(tracksSheet, 2, 1, tracksSheet.getLastRow() - 1, 3).forEach(function (r, i) {
+      if (typeof r[2] === 'string' && cleanString_(r[2]) !== '' && !/\d/.test(r[2])) badOrder.push(i + 2);
+    });
+    if (badOrder.length) {
+      add('warn', 'track-order', 'Line order written as text in the tracks tab',
+        'Read as 0, so those lines go first. Use numbers.', badOrder);
+    }
+  }
+
+  return out;
+}
+
+/** Column letter of a zero-based index: 0 -> A, 27 -> AB. */
+function columnLetter_(idx) {
+  var n = idx + 1;
+  var out = '';
+  while (n > 0) {
+    var r = (n - 1) % 26;
+    out = String.fromCharCode(65 + r) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+}
+
+/**
+ * The column each field was read from, for the planner to show: a column
+ * found by its header is certain, one found only by its position is a guess
+ * the person should be able to check.
+ */
+function columnsForDisplay_(described) {
+  var out = {};
+  PLAN_FIELDS.forEach(function (key) {
+    var idx = described.cols[key];
+    out[key] = idx >= 0
+      ? { column: columnLetter_(idx), header: described.labels[key] || '',
+          byPosition: described.byPosition.indexOf(key) !== -1 }
+      : null;
+  });
+  return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -419,7 +824,7 @@ function mergeTrackOrder_(planOrder, declaredTracks) {
  * Row 1 is a header; A = track id, B = label, C = order, D = stage.
  */
 function readTracks_(ss) {
-  var sheet = ss.getSheetByName(SHEET_NAMES.TRACKS);
+  var sheet = findSheet_(ss, SHEET_NAMES.TRACKS);
   if (!sheet || sheet.getLastRow() < 2) return [];
   var values = readBlock_(sheet, 2, 1, sheet.getLastRow() - 1, 4);
   var out = [];
@@ -456,7 +861,7 @@ function upsertTrack(trackId, fields, sheetIdOrUrl) {
   var id = cleanString_(trackId);
   if (id === '') throw new Error('A track needs an identifier.');
   var ss = getSpreadsheet(sheetIdOrUrl);
-  var sheet = ss.getSheetByName(SHEET_NAMES.TRACKS);
+  var sheet = findSheet_(ss, SHEET_NAMES.TRACKS);
   if (!sheet) {
     sheet = ss.insertSheet(SHEET_NAMES.TRACKS);
     sheet.getRange(1, 1, 1, 4).setValues([['Track', 'Label', 'Order', 'Stage']]);
@@ -527,7 +932,7 @@ function saveTrackOrder(entries, sheetIdOrUrl) {
   });
   existing.forEach(function (t) { push(t.trackId, t.label, t.stage); });
 
-  var sheet = ss.getSheetByName(SHEET_NAMES.TRACKS);
+  var sheet = findSheet_(ss, SHEET_NAMES.TRACKS);
   if (!sheet) sheet = ss.insertSheet(SHEET_NAMES.TRACKS);
   if (sheet.getMaxColumns() < 4) {
     sheet.insertColumnsAfter(sheet.getMaxColumns(), 4 - sheet.getMaxColumns());
@@ -555,7 +960,7 @@ function saveTrackOrder(entries, sheetIdOrUrl) {
  * temporary reinforcement is expressed.
  */
 function readCapacity_(ss) {
-  var sheet = ss.getSheetByName(SHEET_NAMES.CAPACITY);
+  var sheet = findSheet_(ss, SHEET_NAMES.CAPACITY);
   if (!sheet || sheet.getLastRow() < 2) return [];
   var values = readBlock_(sheet, 2, 1, sheet.getLastRow() - 1, 4);
   var out = [];
@@ -601,7 +1006,7 @@ function writeBaselineHeader_(sheet) {
  * necessarily where it is now - see resolveBaseline_.
  */
 function readBaseline_(ss) {
-  var sheet = ss.getSheetByName(SHEET_NAMES.BASELINE);
+  var sheet = findSheet_(ss, SHEET_NAMES.BASELINE);
   if (!sheet || sheet.getLastRow() < 2) return { capturedAt: '', items: [] };
   var values = readBlock_(sheet, 2, 1, sheet.getLastRow() - 1, BASELINE_WIDTH);
   var items = [];
@@ -692,8 +1097,9 @@ function saveBaseline(sheetIdOrUrl) {
     ]);
   });
 
-  var sheet = ss.getSheetByName(SHEET_NAMES.BASELINE);
+  var sheet = findSheet_(ss, SHEET_NAMES.BASELINE);
   if (!sheet) sheet = ss.insertSheet(SHEET_NAMES.BASELINE);
+  var keptPrevious = backupBaseline_(ss, sheet);
   sheet.clear();
   writeBaselineHeader_(sheet);
   if (rows.length) {
@@ -705,7 +1111,7 @@ function saveBaseline(sheetIdOrUrl) {
     sheet.getRange(2, 7, rows.length, 1).setNumberFormat('yyyy-mm-dd');
   }
   SpreadsheetApp.flush();
-  return { success: true, count: rows.length, capturedAt: formatDateISO(stamp) };
+  return { success: true, count: rows.length, capturedAt: formatDateISO(stamp), keptPrevious: keptPrevious };
 }
 
 /**
@@ -737,7 +1143,7 @@ function addToBaseline(rowNums, sheetIdOrUrl) {
   });
   if (!wanted.length) return { success: true, added: 0 };
 
-  var sheet = ss.getSheetByName(SHEET_NAMES.BASELINE);
+  var sheet = findSheet_(ss, SHEET_NAMES.BASELINE);
   if (!sheet) {
     sheet = ss.insertSheet(SHEET_NAMES.BASELINE);
     writeBaselineHeader_(sheet);
@@ -799,17 +1205,102 @@ function addToBaseline(rowNums, sheetIdOrUrl) {
 /** Removes the baseline so the chart stops drawing drift. */
 function clearBaseline(sheetIdOrUrl) {
   var ss = getSpreadsheet(sheetIdOrUrl);
-  var sheet = ss.getSheetByName(SHEET_NAMES.BASELINE);
+  var sheet = findSheet_(ss, SHEET_NAMES.BASELINE);
+  var keptPrevious = false;
   if (sheet) {
+    keptPrevious = backupBaseline_(ss, sheet);
     sheet.clear();
     writeBaselineHeader_(sheet);
     SpreadsheetApp.flush();
   }
-  return { success: true };
+  return { success: true, keptPrevious: keptPrevious };
+}
+
+/**
+ * Copies the baseline about to be replaced into a hidden `baseline-previous`
+ * tab. A baseline is the one record of what was committed: Re-capture and
+ * Clear used to destroy it in a single click, with nothing to go back to but
+ * the sheet's version history. One level is kept - enough to undo a misclick.
+ * Returns whether there was anything to keep.
+ */
+function backupBaseline_(ss, baselineSheet) {
+  if (!baselineSheet || baselineSheet.getLastRow() < 2) return false;
+  var values = readBlock_(baselineSheet, 1, 1, baselineSheet.getLastRow(), BASELINE_WIDTH);
+  writeBaselineTab_(ss, SHEET_NAMES.BASELINE_PREVIOUS, values, true);
+  return true;
+}
+
+/** Replaces a baseline-shaped tab's content, creating (and hiding) it if asked. */
+function writeBaselineTab_(ss, name, values, hidden) {
+  var sheet = findSheet_(ss, name);
+  if (!sheet) sheet = ss.insertSheet(name);
+  if (sheet.getMaxColumns() < BASELINE_WIDTH) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), BASELINE_WIDTH - sheet.getMaxColumns());
+  }
+  if (sheet.getMaxRows() < values.length + 1) {
+    sheet.insertRowsAfter(sheet.getMaxRows(), values.length + 1 - sheet.getMaxRows());
+  }
+  sheet.clear();
+  var rows = values.map(function (r) {
+    var out = r.slice(0, BASELINE_WIDTH);
+    while (out.length < BASELINE_WIDTH) out.push('');
+    return out;
+  });
+  if (rows.length) {
+    sheet.getRange(1, 1, rows.length, BASELINE_WIDTH).setValues(rows);
+    if (rows.length > 1) {
+      sheet.getRange(2, 4, rows.length - 1, 2).setNumberFormat('yyyy-mm-dd');
+      sheet.getRange(2, 7, rows.length - 1, 1).setNumberFormat('yyyy-mm-dd');
+    }
+  }
+  if (hidden && sheet.hideSheet) sheet.hideSheet();
+  return sheet;
+}
+
+/** What the hidden previous baseline holds, for the planner to offer it back. */
+function readPreviousBaseline_(ss) {
+  var sheet = findSheet_(ss, SHEET_NAMES.BASELINE_PREVIOUS);
+  if (!sheet || sheet.getLastRow() < 2) return null;
+  var values = readBlock_(sheet, 2, 1, sheet.getLastRow() - 1, BASELINE_WIDTH);
+  var count = 0;
+  var capturedAt = '';
+  values.forEach(function (row) {
+    if (!(Math.round(toNumber_(row[0])) >= 2)) return;
+    count++;
+    if (!capturedAt) {
+      var stamp = parseDateVal(row[6]);
+      if (stamp) capturedAt = formatDateISO(stamp);
+    }
+  });
+  return count ? { capturedAt: capturedAt, count: count } : null;
+}
+
+/**
+ * Swaps the baseline with the previous one, so a Re-capture or a Clear made
+ * by mistake can be taken back - and taking it back can itself be undone,
+ * since the swap keeps the replaced one as the new previous.
+ */
+function restorePreviousBaseline(sheetIdOrUrl) {
+  var ss = getSpreadsheet(sheetIdOrUrl);
+  var previous = findSheet_(ss, SHEET_NAMES.BASELINE_PREVIOUS);
+  if (!previous || previous.getLastRow() < 2) {
+    throw new Error('There is no previous baseline to restore.');
+  }
+  var previousValues = readBlock_(previous, 1, 1, previous.getLastRow(), BASELINE_WIDTH);
+  var current = findSheet_(ss, SHEET_NAMES.BASELINE);
+  var currentValues = (current && current.getLastRow() >= 1)
+    ? readBlock_(current, 1, 1, Math.max(1, current.getLastRow()), BASELINE_WIDTH)
+    : [BASELINE_HEADER.slice()];
+
+  writeBaselineTab_(ss, SHEET_NAMES.BASELINE, previousValues, false);
+  writeBaselineTab_(ss, SHEET_NAMES.BASELINE_PREVIOUS, currentValues, true);
+  SpreadsheetApp.flush();
+  var restored = readBaseline_(ss);
+  return { success: true, capturedAt: restored.capturedAt, count: restored.items.length };
 }
 
 function readStages_(ss) {
-  var stagesSheet = ss.getSheetByName(SHEET_NAMES.STAGES);
+  var stagesSheet = findSheet_(ss, SHEET_NAMES.STAGES);
   var stages = [];
   if (!stagesSheet || stagesSheet.getLastRow() < 1) return stages;
   var values = readBlock_(stagesSheet, 1, 1, stagesSheet.getLastRow(), 1);
@@ -823,7 +1314,7 @@ function readStages_(ss) {
 function readGates_(ss) {
   var gates = [];
   GATE_SOURCES.forEach(function (source) {
-    var sheet = ss.getSheetByName(source.sheet);
+    var sheet = findSheet_(ss, source.sheet);
     if (!sheet || sheet.getLastRow() < 2) return;
     var values = readBlock_(sheet, 2, 1, sheet.getLastRow() - 1, 2);
     values.forEach(function (row, index) {
@@ -853,75 +1344,78 @@ function readGates_(ss) {
  */
 function shiftAllDates(deltaDays, sheetIdOrUrl) {
   var delta = Math.round(toNumber_(deltaDays));
-  if (!delta) return { success: true, count: 0, gateCount: 0, deltaDays: 0 };
+  if (!delta) return { success: true, count: 0, gateCount: 0, deltaDays: 0, kept: 0 };
 
   var ss = getSpreadsheet(sheetIdOrUrl);
-  var taskCount = 0;
+  var taskRows = {};
   var gateCount = 0;
+  var kept = 0;
 
-  var planSheet = ss.getSheetByName(SHEET_NAMES.PLAN);
+  // A date computed by a formula is left to its formula: shifting the dates it
+  // is computed from moves it anyway, and replacing it with a value would
+  // break the chain the user built.
+  var planSheet = findSheet_(ss, SHEET_NAMES.PLAN);
   if (planSheet && planSheet.getLastRow() >= 2) {
     var cols = resolvePlanColumns_(planSheet);
-    var startCol = Math.min(cols.start, cols.end) + 1;
-    var endCol = Math.max(cols.start, cols.end) + 1;
-    var width = endCol - startCol + 1;
+    requirePlanColumns_(cols);
     var numRows = planSheet.getLastRow() - 1;
-    var maxCols = planSheet.getMaxColumns();
-
-    if (startCol <= maxCols) {
-      width = Math.min(width, maxCols - startCol + 1);
-      var range = planSheet.getRange(2, startCol, numRows, width);
-      var values = range.getValues();
-      var startIdx = cols.start + 1 - startCol;
-      var endIdx = cols.end + 1 - startCol;
-
-      for (var i = 0; i < values.length; i++) {
-        var shiftedStart = shiftCell_(values[i], startIdx, delta);
-        var shiftedEnd = shiftCell_(values[i], endIdx, delta);
-        if (shiftedStart || shiftedEnd) taskCount++;
-      }
-      range.setValues(values);
-    }
+    var cells = [];
+    ['start', 'end'].forEach(function (key) {
+      var col = cols[key] + 1;
+      var values = planSheet.getRange(2, col, numRows, 1).getValues();
+      values.forEach(function (v, i) {
+        if (isBlankOrNA_(v[0])) return;
+        var parsed = parseDateVal(v[0]);
+        if (!parsed) return;
+        cells.push({ row: i + 2, col: col, value: addDays_(parsed, delta), field: key });
+      });
+    });
+    var planResult = writeCells_(planSheet, cells);
+    kept += planResult.kept.length;
+    cells.forEach(function (c) { taskRows[c.row] = true; });
+    planResult.kept.forEach(function (k) {
+      // A row whose two dates are both formulas did not move by our hand.
+      if (!cells.some(function (c) { return c.row === k.row && c.field !== k.field; })) delete taskRows[k.row];
+    });
   }
 
   GATE_SOURCES.forEach(function (source) {
-    var sheet = ss.getSheetByName(source.sheet);
+    var sheet = findSheet_(ss, source.sheet);
     if (!sheet || sheet.getLastRow() < 2 || sheet.getMaxColumns() < 2) return;
-    var range = sheet.getRange(2, 2, sheet.getLastRow() - 1, 1);
-    var values = range.getValues();
-    for (var i = 0; i < values.length; i++) {
-      if (shiftCell_(values[i], 0, delta)) gateCount++;
-    }
-    range.setValues(values);
+    var values = sheet.getRange(2, 2, sheet.getLastRow() - 1, 1).getValues();
+    var cells = [];
+    values.forEach(function (v, i) {
+      if (isBlankOrNA_(v[0])) return;
+      var parsed = parseDateVal(v[0]);
+      if (!parsed) return;
+      cells.push({ row: i + 2, col: 2, value: addDays_(parsed, delta), field: 'date' });
+    });
+    var gateResult = writeCells_(sheet, cells);
+    gateCount += gateResult.written;
+    kept += gateResult.kept.length;
   });
 
   SpreadsheetApp.flush();
-  return { success: true, count: taskCount, gateCount: gateCount, deltaDays: delta };
+  return { success: true, count: Object.keys(taskRows).length, gateCount: gateCount, deltaDays: delta, kept: kept };
 }
 
-/** Shifts one cell of a row array in place. Returns true when it moved. */
-function shiftCell_(rowArr, idx, deltaDays) {
-  if (idx < 0 || idx >= rowArr.length) return false;
-  var value = rowArr[idx];
-  if (isBlankOrNA_(value)) return false;
-  var parsed = parseDateVal(value);
-  if (!parsed) return false;
-  rowArr[idx] = addDays_(parsed, deltaDays);
-  return true;
-}
 
 function updateGateDate(sheetName, rowNum, dateStr, sheetIdOrUrl) {
   var ss = getSpreadsheet(sheetIdOrUrl);
   var name = String(sheetName || SHEET_NAMES.GATES_SYSTEM);
-  var sheet = ss.getSheetByName(name);
+  var sheet = findSheet_(ss, name);
   if (!sheet) throw new Error('Sheet "' + name + '" not found.');
 
   var row = Math.round(toNumber_(rowNum));
   if (!(row >= 2)) throw new Error('Invalid gate row number: ' + rowNum);
   if (row > sheet.getMaxRows()) throw new Error('Gate row ' + row + ' is past the end of "' + name + '".');
 
-  sheet.getRange(row, 2).setValue(coerceDateForCell_(dateStr));
-  return { success: true, sheetName: name, rowNum: row };
+  var result = writeCells_(sheet, [{ row: row, col: 2, value: coerceDateForCell_(dateStr), field: 'date' }]);
+  SpreadsheetApp.flush();
+  return {
+    success: true, sheetName: name, rowNum: row,
+    kept: result.kept.map(function (k) { return { rowNum: k.row, field: k.field }; })
+  };
 }
 
 /**
@@ -953,18 +1447,20 @@ function updateTaskFields(rowNum, fields, sheetIdOrUrl) {
   var located = resolvePlanRow_(planSheet, rowNum);
   var row = located.row;
   var cols = resolvePlanColumns_(planSheet);
-  var maxCols = planSheet.getMaxColumns();
   var patch = fields || {};
 
   var DATE_FIELDS = { start: true, end: true };
-  var NUMBER_FIELDS = { amount: true };
-  var targets = [];
+  var NUMBER_FIELDS = { amount: true, consumed: true };
+  var cells = [];
+  var missing = [];
 
-  Object.keys(patch).forEach(function (key) {
-    if (!cols.hasOwnProperty(key)) return;
+  PLAN_FIELDS.forEach(function (key) {
+    if (!patch.hasOwnProperty(key)) return;
     if (patch[key] === undefined || patch[key] === null) return;
-    var col = cols[key] + 1;
-    if (col > maxCols) return;
+    if (!(cols[key] >= 0)) {
+      missing.push(key);
+      return;
+    }
     var value = patch[key];
     if (DATE_FIELDS[key]) {
       // 'N/A' is how the planner parks a row, so it must survive as text.
@@ -972,25 +1468,65 @@ function updateTaskFields(rowNum, fields, sheetIdOrUrl) {
     } else if (NUMBER_FIELDS[key]) {
       value = toNumber_(value);
     }
-    targets.push({ col: col, value: value });
+    cells.push({ row: row, col: cols[key] + 1, value: value, field: key });
   });
 
-  if (!targets.length) return { success: true, rowNum: row, written: 0, moved: located.moved };
-
-  var minCol = targets[0].col;
-  var maxCol = targets[0].col;
-  targets.forEach(function (t) {
-    minCol = Math.min(minCol, t.col);
-    maxCol = Math.max(maxCol, t.col);
-  });
-
-  var range = planSheet.getRange(row, minCol, 1, maxCol - minCol + 1);
-  var values = range.getValues();
-  targets.forEach(function (t) { values[0][t.col - minCol] = t.value; });
-  range.setValues(values);
+  if (!cells.length && missing.length) {
+    throw new Error('The "plan" tab has no ' + missing.map(function (k) { return FIELD_LABELS[k]; }).join(', ') +
+      ' column, so this could not be saved. Add a column headed "' + FIELD_LABELS[missing[0]] + '".');
+  }
+  var result = writeCells_(planSheet, cells);
 
   SpreadsheetApp.flush();
-  return { success: true, rowNum: row, written: targets.length, moved: located.moved };
+  return {
+    success: true, rowNum: row, written: result.written, moved: located.moved,
+    kept: result.kept.map(function (k) { return { rowNum: k.row, field: k.field }; }),
+    missing: missing
+  };
+}
+
+/**
+ * Writes fields on several deliverables at once: `updates` is
+ * [{rowNum, fields}], each rowNum a plain number or a row key. Every row is
+ * found before anything is written, and only the named cells are touched.
+ * Used when one edit belongs to a whole line - its stage, for instance.
+ */
+function updateTaskFieldsBatch(updates, sheetIdOrUrl) {
+  var list = updates || [];
+  if (!list.length) return { success: true, count: 0 };
+  var ss = getSpreadsheet(sheetIdOrUrl);
+  var planSheet = requirePlanSheet_(ss);
+  var cols = resolvePlanColumns_(planSheet);
+  var index = buildRowIndex_(planSheet, cols);
+  var NUMBER_FIELDS = { amount: true, consumed: true };
+  var DATE_FIELDS = { start: true, end: true };
+  var cells = [];
+  var missing = [];
+  var moved = 0;
+
+  list.forEach(function (u) {
+    var located = resolvePlanRow_(planSheet, u.rowNum, index);
+    if (located.moved) moved++;
+    var fields = u.fields || {};
+    PLAN_FIELDS.forEach(function (key) {
+      if (!fields.hasOwnProperty(key) || fields[key] === undefined || fields[key] === null) return;
+      if (!(cols[key] >= 0)) { if (missing.indexOf(key) === -1) missing.push(key); return; }
+      var value = fields[key];
+      if (DATE_FIELDS[key]) value = isBlankOrNA_(value) ? 'N/A' : coerceDateForCell_(value);
+      else if (NUMBER_FIELDS[key]) value = toNumber_(value);
+      cells.push({ row: located.row, col: cols[key] + 1, value: value, field: key });
+    });
+  });
+  if (!cells.length && missing.length) {
+    throw new Error('The "plan" tab has no ' + missing.map(function (k) { return FIELD_LABELS[k]; }).join(', ') +
+      ' column, so this could not be saved.');
+  }
+  var result = writeCells_(planSheet, cells);
+  SpreadsheetApp.flush();
+  return {
+    success: true, count: list.length, moved: moved, missing: missing,
+    kept: result.kept.map(function (k) { return { rowNum: k.row, field: k.field }; })
+  };
 }
 
 /**
@@ -1025,13 +1561,13 @@ function addTask(fields, sheetIdOrUrl) {
   for (var i = 0; i < width; i++) blank.push('');
   planSheet.getRange(row, 1, 1, width).setValues([blank]);
 
-  updateTaskFields(row, patch, sheetIdOrUrl);
-  if (cols.start + 1 <= planSheet.getMaxColumns()) {
-    planSheet.getRange(row, cols.start + 1, 1, 2).setNumberFormat('yyyy-mm-dd');
-  }
+  var written = updateTaskFields(row, patch, sheetIdOrUrl);
+  ['start', 'end'].forEach(function (key) {
+    if (cols[key] >= 0) planSheet.getRange(row, cols[key] + 1).setNumberFormat('yyyy-mm-dd');
+  });
 
   SpreadsheetApp.flush();
-  return { success: true, rowNum: row };
+  return { success: true, rowNum: row, missing: written.missing };
 }
 
 /**
@@ -1046,13 +1582,39 @@ function deleteTask(rowNum, sheetIdOrUrl) {
   var located = resolvePlanRow_(planSheet, rowNum);
   var row = located.row;
   var cols = resolvePlanColumns_(planSheet);
-  var maxCols = planSheet.getMaxColumns();
+  requirePlanColumns_(cols);
 
-  if (cols.start + 1 <= maxCols) planSheet.getRange(row, cols.start + 1).setValue('N/A');
-  if (cols.end + 1 <= maxCols) planSheet.getRange(row, cols.end + 1).setValue('N/A');
+  // Parking a row means blanking both dates. A date computed by a formula
+  // would come straight back, and replacing the formula would destroy the
+  // user's own logic - so the row is refused whole rather than half parked.
+  var computed = ['start', 'end'].filter(function (key) {
+    return planSheet.getRange(row, cols[key] + 1).getFormulas()[0][0] !== '';
+  });
+  if (computed.length) {
+    throw new Error('The ' + computed.map(function (k) { return FIELD_LABELS[k].toLowerCase(); }).join(' and ') +
+      ' date of this deliverable is computed by a formula in the sheet, so it cannot be removed from ' +
+      'here. Nothing was changed: edit the formula in the sheet.');
+  }
 
+  // The dates are about to become N/A. They used to survive only in the
+  // undo history of the page that removed them; a note on the cell keeps
+  // them in the sheet, where anyone can put them back.
+  var startCell = planSheet.getRange(row, cols.start + 1);
+  var was = [startCell.getValue(), planSheet.getRange(row, cols.end + 1).getValue()].map(function (v) {
+    var d = parseDateVal(v);
+    return d ? formatDateISO(d) : cleanString_(v);
+  });
+  if (startCell.setNote && (was[0] || was[1])) {
+    startCell.setNote('Removed from the chart on ' + formatDateISO(new Date()) + '. Its dates were ' +
+      was[0] + ' \u2192 ' + was[1] + '.');
+  }
+
+  writeCells_(planSheet, [
+    { row: row, col: cols.start + 1, value: 'N/A', field: 'start' },
+    { row: row, col: cols.end + 1, value: 'N/A', field: 'end' }
+  ]);
   SpreadsheetApp.flush();
-  return { success: true, rowNum: row, moved: located.moved };
+  return { success: true, rowNum: row, moved: located.moved, previous: { start: was[0], end: was[1] } };
 }
 
 /**
@@ -1068,76 +1630,126 @@ function updateTaskDatesBatch(updates, sheetIdOrUrl) {
   var ss = getSpreadsheet(sheetIdOrUrl);
   var planSheet = requirePlanSheet_(ss);
   var cols = resolvePlanColumns_(planSheet);
-  var maxCols = planSheet.getMaxColumns();
-  var startCol = Math.min(cols.start, cols.end) + 1;
-  var endCol = Math.max(cols.start, cols.end) + 1;
-  if (startCol > maxCols) throw new Error('The plan sheet has no date columns.');
-
-  var width = Math.min(endCol - startCol + 1, maxCols - startCol + 1);
-  var startIdx = cols.start + 1 - startCol;
-  var endIdx = cols.end + 1 - startCol;
-  var count = 0;
+  requirePlanColumns_(cols);
 
   // Every row is found BEFORE anything is written, so a deliverable that can
   // no longer be found stops the whole batch rather than half of it.
   var index = buildRowIndex_(planSheet, cols);
   var moved = 0;
-  list = list.map(function (u) {
+  var cells = [];
+  var rows = {};
+  list.forEach(function (u) {
     var located = resolvePlanRow_(planSheet, u.rowNum, index);
     if (located.moved) moved++;
-    return { rowNum: located.row, start: u.start, end: u.end };
+    rows[located.row] = true;
+    if (u.start !== undefined) cells.push({ row: located.row, col: cols.start + 1, value: coerceDateForCell_(u.start), field: 'start' });
+    if (u.end !== undefined) cells.push({ row: located.row, col: cols.end + 1, value: coerceDateForCell_(u.end), field: 'end' });
   });
 
-  // One contiguous read-modify-write over the affected span beats one call per
-  // row whenever the rows are close together, which a cascade's rows are.
-  var rows = list.map(function (u) { return u.rowNum; })
-                 .filter(function (r) { return r >= 2 && r <= planSheet.getMaxRows(); });
-  if (!rows.length) return { success: true, count: 0, moved: moved };
-
-  var minRow = Math.min.apply(null, rows);
-  var maxRow = Math.max.apply(null, rows);
-  var range = planSheet.getRange(minRow, startCol, maxRow - minRow + 1, width);
-  var values = range.getValues();
-
-  list.forEach(function (u) {
-    var row = Math.round(toNumber_(u.rowNum));
-    if (!(row >= minRow && row <= maxRow)) return;
-    var i = row - minRow;
-    if (u.start !== undefined && startIdx >= 0 && startIdx < width) {
-      values[i][startIdx] = coerceDateForCell_(u.start);
-    }
-    if (u.end !== undefined && endIdx >= 0 && endIdx < width) {
-      values[i][endIdx] = coerceDateForCell_(u.end);
-    }
-    count++;
-  });
-
-  range.setValues(values);
+  // Only the cells of the rows being moved are written - never the block
+  // between them, which used to flatten the formulas of every row in between.
+  var result = writeCells_(planSheet, cells);
   SpreadsheetApp.flush();
-  return { success: true, count: count, moved: moved };
+  return {
+    success: true, count: Object.keys(rows).length, moved: moved,
+    kept: result.kept.map(function (k) { return { rowNum: k.row, field: k.field }; })
+  };
 }
 
 function updateTaskDates(rowNum, startStr, endStr, sheetIdOrUrl) {
-  var ss = getSpreadsheet(sheetIdOrUrl);
-  var planSheet = requirePlanSheet_(ss);
-  var located = resolvePlanRow_(planSheet, rowNum);
-  var row = located.row;
-  var cols = resolvePlanColumns_(planSheet);
-  var maxCols = planSheet.getMaxColumns();
+  return updateTaskFields(rowNum, { start: startStr, end: endStr }, sheetIdOrUrl);
+}
 
-  if (cols.start + 1 <= maxCols) {
-    planSheet.getRange(row, cols.start + 1).setValue(coerceDateForCell_(startStr));
-  }
-  if (cols.end + 1 <= maxCols) {
-    planSheet.getRange(row, cols.end + 1).setValue(coerceDateForCell_(endStr));
-  }
+/* ------------------------------------------------------------------ */
+/* Writing cells                                                       */
+/* ------------------------------------------------------------------ */
 
-  SpreadsheetApp.flush();
-  return { success: true, rowNum: row, moved: located.moved };
+/**
+ * Writes exactly the cells given, and nothing else.
+ *
+ * Two rules, both learnt the hard way. Never read a block and write it back:
+ * that rewrites every cell in between with its current value, which flattens
+ * any formula sitting there - an edited title and start date used to erase
+ * the Amount formula between them, and a batch moving rows 2 and 10 the date
+ * formulas of rows 3 to 9. And never write over a formula: it is the user's
+ * way of saying where a value comes from, so the cell is left alone and
+ * reported back, and whatever it computes is what the chart will show.
+ *
+ * `cells` is [{row, col, value, field}] (1-based). Adjacent cells are grouped
+ * into runs, so a typical edit still costs one or two calls.
+ * Returns {written, kept}, `kept` being the cells left to their formula.
+ */
+function writeCells_(sheet, cells) {
+  var maxRows = sheet.getMaxRows();
+  var maxCols = sheet.getMaxColumns();
+  var list = (cells || []).filter(function (c) {
+    return c.row >= 1 && c.row <= maxRows && c.col >= 1 && c.col <= maxCols;
+  });
+  if (!list.length) return { written: 0, kept: [] };
+
+  var minRow = Infinity, maxRow = 0, minCol = Infinity, maxCol = 0;
+  list.forEach(function (c) {
+    minRow = Math.min(minRow, c.row); maxRow = Math.max(maxRow, c.row);
+    minCol = Math.min(minCol, c.col); maxCol = Math.max(maxCol, c.col);
+  });
+  // Reading formulas is harmless, so one read over the whole box is fine.
+  var formulas = sheet.getRange(minRow, minCol, maxRow - minRow + 1, maxCol - minCol + 1).getFormulas();
+
+  var kept = [];
+  var toWrite = [];
+  list.forEach(function (c) {
+    if (formulas[c.row - minRow][c.col - minCol] !== '') kept.push(c);
+    else toWrite.push(c);
+  });
+
+  // Runs along a row, then identical runs on consecutive rows stacked into a
+  // block - so moving five neighbouring rows is still a single call.
+  toWrite.sort(function (a, b) { return (a.row - b.row) || (a.col - b.col); });
+  var runs = [];
+  toWrite.forEach(function (c) {
+    var last = runs[runs.length - 1];
+    if (last && last.row === c.row && last.col + last.values.length === c.col) last.values.push(c.value);
+    else runs.push({ row: c.row, col: c.col, values: [c.value] });
+  });
+  var blocks = [];
+  runs.forEach(function (r) {
+    var last = blocks[blocks.length - 1];
+    if (last && last.col === r.col && last.width === r.values.length && last.row + last.rows.length === r.row) {
+      last.rows.push(r.values);
+    } else {
+      blocks.push({ row: r.row, col: r.col, width: r.values.length, rows: [r.values] });
+    }
+  });
+  blocks.forEach(function (b) {
+    sheet.getRange(b.row, b.col, b.rows.length, b.width).setValues(b.rows);
+  });
+
+  return { written: toWrite.length, kept: kept };
+}
+
+/**
+ * Finds a tab by name, forgiving what a person cannot see or does not think
+ * of as a difference: case, spaces, hyphens, underscores. "plan " with a
+ * trailing space, "Plan" or "Gates System" for gates-system used to read as a
+ * missing tab - for the gates, without a word. An exact match still wins.
+ */
+function findSheet_(ss, name) {
+  var exact = ss.getSheetByName(name);
+  if (exact) return exact;
+  var wanted = looseName_(name);
+  var sheets = ss.getSheets ? ss.getSheets() : [];
+  for (var i = 0; i < sheets.length; i++) {
+    if (looseName_(sheets[i].getName()) === wanted) return sheets[i];
+  }
+  return null;
+}
+
+function looseName_(name) {
+  return String(name || '').toLowerCase().replace(/[\s\-_.]+/g, '');
 }
 
 function requirePlanSheet_(ss) {
-  var planSheet = ss.getSheetByName(SHEET_NAMES.PLAN);
+  var planSheet = findSheet_(ss, SHEET_NAMES.PLAN);
   if (!planSheet) throw new Error('Sheet "' + SHEET_NAMES.PLAN + '" not found.');
   return planSheet;
 }
@@ -1445,6 +2057,22 @@ function getPortfolioData(plansOverride) {
  * day/month/year or month/day/year text. Always returns a local-midnight Date
  * (or null), so day arithmetic never drifts across DST.
  */
+/** French month names and their usual abbreviations, as zero-based months. */
+var FRENCH_MONTHS = {
+  'janvier': 0, 'janv': 0,
+  'février': 1, 'fevrier': 1, 'févr': 1, 'fevr': 1, 'fév': 1, 'fev': 1,
+  'mars': 2,
+  'avril': 3, 'avr': 3,
+  'mai': 4,
+  'juin': 5,
+  'juillet': 6, 'juil': 6,
+  'août': 7, 'aout': 7,
+  'septembre': 8, 'sept': 8,
+  'octobre': 9, 'oct': 9,
+  'novembre': 10, 'nov': 10,
+  'décembre': 11, 'decembre': 11, 'déc': 11, 'dec': 11
+};
+
 function parseDateVal(val) {
   if (val === null || val === undefined || val === '') return null;
 
@@ -1471,6 +2099,14 @@ function parseDateVal(val) {
 
     var iso = str.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
     if (iso) return makeDate_(+iso[1], +iso[2] - 1, +iso[3]);
+
+    // "5 avril 2026", "1er janv. 2027": the fallback below only knows English
+    // month names, and understood French ones only where the two languages
+    // share a beginning - janvier, mars, octobre - silently skipping the rest.
+    var fr = str.toLowerCase().match(/^(\d{1,2})(?:er)?\s+([a-zéèêëûüôîïàâç]+)\.?\s+(\d{2,4})$/);
+    if (fr && FRENCH_MONTHS.hasOwnProperty(fr[2])) {
+      return makeDate_(expandYear_(+fr[3]), FRENCH_MONTHS[fr[2]], +fr[1]);
+    }
 
     var parts = str.split(/[\/\-.]/);
     if (parts.length === 3) {

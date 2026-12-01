@@ -438,6 +438,11 @@
         <span id="refresh-label" class="font-mono text-[10px] text-slate-500">—</span>
       </div>
 
+      <button id="checks-badge" type="button" onclick="openChecksModal()" title="Things in the sheet that are probably wrong"
+              class="hidden items-center gap-1.5 bg-amber-100 text-amber-900 border border-amber-300 px-3 py-1.5 rounded-full font-bold text-xs hover:bg-amber-200 transition-colors">
+        ⚠ <span id="checks-count">0</span> <span>to check</span>
+      </button>
+
       <button id="collision-badge" type="button" onclick="openResolveModal()" title="Show the overlapping deliverables and propose a fix"
               class="hidden items-center gap-1.5 bg-red-100 text-red-800 border border-red-200 px-3 py-1.5 rounded-full font-bold text-xs hover:bg-red-200 transition-colors">
         <span>⚠️</span><span id="collision-count">0</span><span>Collisions</span>
@@ -737,6 +742,20 @@
   </div>
 
   <!-- ================= Timesheet ================= -->
+  <div id="checks-modal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="checks-title">
+    <div class="bg-white rounded-xl w-[760px] max-w-[94vw] max-h-[85vh] flex flex-col p-5 shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+        <h3 id="checks-title" class="text-base font-bold text-slate-800">Data check</h3>
+        <button onclick="closeChecksModal()" class="text-slate-400 hover:text-slate-600 font-bold px-2 py-1 rounded" aria-label="Close">✕</button>
+      </div>
+      <p class="text-[11px] text-slate-500 pt-3 shrink-0">
+        What the sheet holds that probably does not mean what it was meant to. Nothing here was changed:
+        fix it in the sheet, at the rows given, and the list updates on the next refresh.
+      </p>
+      <div id="checks-body" class="py-3 overflow-y-auto flex-1 text-xs"></div>
+    </div>
+  </div>
+
   <div id="timesheet-modal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="timesheet-title">
     <div class="bg-white rounded-xl w-[760px] max-w-[94vw] max-h-[85vh] flex flex-col p-5 shadow-2xl border border-slate-200">
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
@@ -1110,6 +1129,8 @@
           if (!failed && res && (res.moved === true || res.moved > 0)) {
             rowsMovedUnderUs(false);
           }
+          if (!failed && res && res.kept && res.kept.length) formulasKept(res.kept);
+          if (!failed && res && res.missing && res.missing.length) columnsMissing(res.missing);
           if (failed) {
             var text = String((res && res.message) || res || '');
             if (text.indexOf(ROW_LOST_MARKER) !== -1) {
@@ -1138,14 +1159,48 @@
      */
     var rowsMovedTimer = null;
     function rowsMovedUnderUs(lost) {
-      if (!rowsMovedTimer) {
-        showFloatingToast(lost
-          ? 'Rows were added or removed in the sheet and this deliverable could not be found — nothing was written. Reloading.'
-          : 'Rows were added or removed in the sheet — the change went to the right deliverable. Reloading.',
-          lost ? 'error' : 'success');
-      }
+      reloadFromSheetSoon(lost
+        ? 'Rows were added or removed in the sheet and this deliverable could not be found — nothing was written. Reloading.'
+        : 'Rows were added or removed in the sheet — the change went to the right deliverable. Reloading.',
+        lost ? 'error' : 'success');
+    }
+
+    /** Says why the chart is about to re-read the sheet, once, then re-reads it. */
+    function reloadFromSheetSoon(message, kind) {
+      if (!rowsMovedTimer && message) showFloatingToast(message, kind);
       clearTimeout(rowsMovedTimer);
       rowsMovedTimer = setTimeout(refreshFromSheet, 250);
+    }
+
+    var FIELD_NAMES = {
+      start: 'start date', end: 'end date', amount: 'amount', consumed: 'booked effort',
+      title: 'title', ref: 'ref', trackId: 'line', stage: 'stage', comment: 'comment',
+      unit: 'unit', currency: 'currency', date: 'gate date'
+    };
+
+    /**
+     * The sheet computes some of these cells with formulas, so it kept them:
+     * a formula is the person's own logic and the planner never overwrites
+     * one. The chart re-reads the sheet to show what the formulas now give.
+     */
+    function formulasKept(kept) {
+      var fields = [];
+      kept.forEach(function (k) {
+        var name = FIELD_NAMES[k.field] || k.field;
+        if (fields.indexOf(name) === -1) fields.push(name);
+      });
+      reloadFromSheetSoon('Kept by the sheet: the ' + fields.join(', ') + ' ' +
+        (kept.length > 1 ? 'are' : 'is') + ' computed by a formula there. Reloading to show what it gives.', '');
+    }
+
+    function columnsMissing(missing) {
+      showFloatingToast('Not saved: the plan tab has no ' +
+        missing.map(function (k) { return FIELD_NAMES[k] || k; }).join(', ') + ' column.', 'error');
+    }
+
+    /** Whether the plan tab has a column for this field (unknown means yes). */
+    function hasColumn(field) {
+      return !state.columns || !!state.columns[field];
     }
 
     function refreshFromSheet() {
@@ -1579,12 +1634,31 @@
         capacity: capacity,
         baseline: baseline,
         sheetName: data.sheetName || 'Connected sheet',
-        skippedRows: data.skippedRows || 0
+        skippedRows: data.skippedRows || 0,
+        // null when the source cannot say (demo, read-only fallback): then
+        // every column is assumed to be there, as before.
+        columns: data.columns || null,
+        previousBaseline: data.previousBaseline || null,
+        checks: data.checks || []
       };
     }
 
     /** Moves a parsed payload into `state` and redraws. */
     function commitPayload(parsed, silent) {
+      var hadChecks = state.checksShown;
+      state.columns = parsed.columns;
+      state.previousBaseline = parsed.previousBaseline;
+      state.checks = parsed.checks || [];
+      renderChecksBadge();
+      // Said once per page, on the first load that finds something - after
+      // that the badge does the talking.
+      var warnings = state.checks.filter(function (c) { return c.level === 'warn'; }).length;
+      if (warnings && !hadChecks) {
+        state.checksShown = true;
+        setTimeout(function () {
+          showFloatingToast('Data check: ' + warnings + ' thing(s) in the sheet to look at — see ⚠ in the toolbar');
+        }, 900);
+      }
       state.stages = parsed.stages;
       state.trackStageMap = parsed.trackStageMap;
       state.tasks = parsed.tasks;
@@ -1787,9 +1861,11 @@
         parts.push('@', t.trackId, t.label, t.order, t.stage);
       });
       var bl = source.baseline || { capturedAt: '', items: [] };
-      parts.push('#', bl.capturedAt, (bl.items || []).length);
+      parts.push('#', bl.capturedAt, (bl.items || []).length,
+                 source.previousBaseline ? source.previousBaseline.capturedAt + '/' + source.previousBaseline.count : '');
       (bl.items || []).forEach(function (b) { parts.push(b.rowNum); });
       parts.push('|', source.stages.join('~'), source.yTracks.join('~'));
+      (source.checks || []).forEach(function (c) { parts.push('!', c.code, (c.rows || []).join(',')); });
       return parts.join('\u0001');
     }
 
@@ -1804,7 +1880,7 @@
     }
 
     function isAnyModalOpen() {
-      return ['gsheet-modal', 'task-modal', 'resolve-modal'].some(function (id) {
+      return ['gsheet-modal', 'task-modal', 'resolve-modal', 'checks-modal'].some(function (id) {
         var el = $(id);
         return el && !el.classList.contains('hidden');
       });
@@ -3537,9 +3613,13 @@
       var before = { start: previous.start, end: previous.end, trackId: previous.trackId, stage: task.stage };
       var after = { start: newStart, end: newEnd, trackId: trackId, stage: stage };
 
+      // The line order is part of what this drop changed, so it goes into the
+      // history with the rest - a line moved by mistake used to stay moved.
+      var orderBefore = state.yTracks.slice();
       moveTrackToSeam(trackId, above, below, stage);
       applyTaskPatch(task, after);
-      var entry = { kind: 'details', taskId: task.id, rowNum: task.rowNum, before: before, after: after };
+      var entry = { kind: 'details', taskId: task.id, rowNum: task.rowNum, before: before, after: after,
+                    orderBefore: orderBefore, orderAfter: state.yTracks.slice() };
       pushHistory(entry);
       refreshAfterEdit();
 
@@ -3551,6 +3631,19 @@
       showFloatingToast(alone
         ? 'Line “' + trackLabelOf(trackId) + '” moved' + (above ? ' below ' + trackLabelOf(above) : ' to the top')
         : '“' + task.title + '” now has its own line', 'success');
+    }
+
+    /**
+     * Puts the lines back in a remembered order and saves it. A line that
+     * appeared since the snapshot keeps a place, at the end, rather than
+     * vanishing from the order.
+     */
+    function restoreLineOrder(snapshot) {
+      var next = snapshot.slice();
+      state.yTracks.forEach(function (id) { if (next.indexOf(id) === -1) next.push(id); });
+      state.yTracks = next;
+      renumberTracks();
+      pushTrackOrder();
     }
 
     /** Moves one line between two others, then renumbers every line in tens. */
@@ -3619,15 +3712,16 @@
       return pos === -1 ? null : (pos + 1) * TRACK_ORDER_STEP;
     }
 
-    /** Sends the whole line order, so the tracks tab mirrors the chart exactly. */
+    /**
+     * Sends the whole line order, so the tracks tab mirrors the chart exactly.
+     * Order and label only: the stage belongs to the plan. Writing it here
+     * froze every line's stage into the tab, and a stage changed afterwards
+     * went back on the next reload.
+     */
     function pushTrackOrder() {
       var entries = state.yTracks.map(function (id) {
         var declared = state.trackIndex[id] || {};
-        return {
-          trackId: id,
-          label: declared.label || '',
-          stage: state.trackStageMap[id] || declared.stage || ''
-        };
+        return { trackId: id, label: declared.label || '' };
       });
       callBackend('saveTrackOrder', [entries, state.connectedSheetId],
         function () { updateStatus('Connected', 'connected'); },
@@ -4000,6 +4094,21 @@
         var keyNow = rowKey(detailTask);   // the sheet still holds the other side
         applyTaskPatch(detailTask, snapshot);
         syncTaskFieldsToBackend(detailTask, snapshot, null, null, keyNow);
+        if (entry.orderBefore) restoreLineOrder(reverse ? entry.orderBefore : entry.orderAfter);
+        if (entry.lineRename) {
+          renameLineInPlace(reverse ? entry.lineRename.to : entry.lineRename.from,
+                            reverse ? entry.lineRename.from : entry.lineRename.to);
+          pushTrackOrder();
+        }
+        if (entry.siblings && entry.siblings.length) {
+          entry.siblings.forEach(function (sib) {
+            var t = findTask(sib.taskId, sib.rowNum);
+            if (!t) return;
+            var src = reverse ? sib.before : sib.after;
+            Object.keys(src).forEach(function (k) { t[k] = src[k]; });
+          });
+          syncSiblings(entry.siblings, reverse);
+        }
       } else if (entry.kind === 'remove') {
         // Undoing a removal puts the task back and re-dates its parked row.
         if (reverse) {
@@ -4105,9 +4214,14 @@
       // not a whole deliverable, and naming the rest anyway would send them as
       // undefined - safe today only because the wire drops them on the way.
       var patch = {};
-      var put = function (key, value) { if (value !== undefined) patch[key] = value; };
+      var put = function (key, value) { if (value !== undefined && hasColumn(key)) patch[key] = value; };
       ['title', 'ref', 'trackId', 'stage', 'comment', 'unit', 'amount', 'consumed']
         .forEach(function (key) { put(key, form[key]); });
+      // A deliverable on a line of its own is on the line its ref names, and
+      // that is said with an EMPTY Line cell: a cell holding the ref would
+      // pin the line to today's ref and stop following it.
+      var ownRef = form.ref !== undefined ? form.ref : task.ref;
+      if (patch.trackId !== undefined && ownRef && patch.trackId === ownRef) patch.trackId = '';
       if (form.start !== undefined) patch.start = toISO(form.start);
       if (form.end !== undefined) patch.end = toISO(form.end);
       if (form.currency !== undefined) patch.currency = form.currency === 'EUR' ? 'EUR' : '';
@@ -4509,13 +4623,21 @@
 
       $('task-title-input').value = base.title || '';
       $('task-ref-input').value = base.ref || '';
-      $('task-track-input').value = base.trackId || '';
+      // The hidden field says which line to SHARE. A deliverable on the line its
+      // own ref names shares nothing - the picker shows "its own line" - so the
+      // field stays empty, and a renamed ref then renames that line with it.
+      // Holding the line id here pinned the line to the old ref instead.
+      $('task-track-input').value = (base.trackId && base.trackId !== base.ref) ? base.trackId : '';
       $('task-stage-input').value = base.stage || '';
       $('task-start-input').value = base.start ? toISO(base.start) : '';
       $('task-end-input').value = base.end ? toISO(base.end) : '';
       $('task-comment-input').value = base.comment || '';
       $('task-amount-input').value = base.amount === undefined ? '' : base.amount;
       $('task-consumed-input').value = base.consumed === undefined ? '' : base.consumed;
+      var canBook = hasColumn('consumed');
+      $('task-consumed-input').disabled = !canBook;
+      $('task-consumed-input').placeholder = canBook ? '' : 'no Consumed column';
+      $('task-consumed-input').title = canBook ? '' : 'Add a column headed “Consumed” to the plan tab to book effort.';
       $('task-currency-input').value = base.currency === 'EUR' ? 'EUR' : 'MH';
       $('task-unit-input').value = base.unit || '';
 
@@ -4657,11 +4779,90 @@
       });
       if (!changed) return;
 
+      // Renaming the ref of a deliverable whose line is named after it renames
+      // the line, where it stands. The line used to keep the old name for the
+      // others on it - splitting them apart - or, alone, jump to the bottom.
+      var lineRename = null;
+      var lineSiblings = [];
+      if (form.ref !== before.ref && before.trackId === before.ref && form.trackId === form.ref &&
+          state.yTracks.indexOf(form.ref) === -1) {
+        lineRename = { from: before.ref, to: form.ref };
+        renameLineInPlace(lineRename.from, lineRename.to);
+        lineSiblings = state.tasks.filter(function (t) {
+          return t !== task && t.trackId === lineRename.from;
+        }).map(function (t) {
+          var sibling = { taskId: t.id, rowNum: t.rowNum, key: rowKey(t),
+                          before: { trackId: lineRename.from }, after: { trackId: lineRename.to } };
+          t.trackId = lineRename.to;
+          return sibling;
+        });
+      }
+
       applyTaskPatch(task, form);
       var entry = { kind: 'details', taskId: task.id, rowNum: task.rowNum, before: before, after: form };
+      if (lineRename) {
+        entry.lineRename = lineRename;
+        entry.siblings = lineSiblings;
+      }
+
+      // A line sits under exactly one stage, so a new stage is the line's, not
+      // just this deliverable's. Only this row used to be written: the line
+      // showed the new stage until the next reload, then followed whichever
+      // deliverable of it came first in the sheet - and went back.
+      if (form.stage !== before.stage) {
+        state.tasks.forEach(function (t) {
+          if (t === task || t.trackId !== task.trackId || t.stage === form.stage) return;
+          var existing = (entry.siblings || []).filter(function (x) { return x.taskId === t.id; })[0];
+          var sibling = existing || { taskId: t.id, rowNum: t.rowNum, key: rowKey(t), before: {}, after: {} };
+          sibling.before.stage = t.stage;
+          sibling.after.stage = form.stage;
+          t.stage = form.stage;
+          if (!existing) (entry.siblings = entry.siblings || []).push(sibling);
+        });
+      }
       pushHistory(entry);
       refreshAfterEdit();
       syncTaskFieldsToBackend(task, form, entry, before);
+      if (entry.siblings && entry.siblings.length) syncSiblings(entry.siblings, false);
+      if (lineRename) pushTrackOrder();
+    }
+
+    /** Renames a line without moving it: same place, same label, same stage. */
+    function renameLineInPlace(from, to) {
+      var at = state.yTracks.indexOf(from);
+      if (at !== -1) state.yTracks[at] = to;
+      if (state.trackIndex[from]) {
+        state.trackIndex[to] = state.trackIndex[from];
+        state.trackIndex[to].trackId = to;
+        delete state.trackIndex[from];
+      }
+      if (state.trackStageMap[from]) {
+        state.trackStageMap[to] = state.trackStageMap[from];
+        delete state.trackStageMap[from];
+      }
+    }
+
+    /** Writes what an edit changed on the other deliverables of the same line. */
+    function syncSiblings(siblings, reverse) {
+      var updates = siblings.map(function (sib) {
+        var task = findTask(sib.taskId, sib.rowNum);
+        var fields = {};
+        var src = reverse ? sib.before : sib.after;
+        Object.keys(src).forEach(function (k) {
+          // A line named after a ref is written as an empty Line cell: the ref
+          // already names it, and a blank cell keeps following the ref.
+          fields[k] = (k === 'trackId' && task && src[k] === task.ref) ? '' : src[k];
+          if (!hasColumn(k)) delete fields[k];
+        });
+        return { rowNum: task ? rowKey(task) : sib.key, fields: fields };
+      }).filter(function (u) { return Object.keys(u.fields).length; });
+      if (!updates.length) return;
+      callBackend('updateTaskFieldsBatch', [updates, state.connectedSheetId],
+        function () { updateStatus('Connected', 'connected'); },
+        function (err) {
+          console.error('updateTaskFieldsBatch failed:', err);
+          showFloatingToast('The stage of the other deliverables on this line was not saved.', 'error');
+        });
     }
 
     /** Writes a field patch onto a task and keeps the derived state in step. */
@@ -4753,6 +4954,12 @@
         return;
       }
       if (!ensureWritable()) return;
+      if (!hasColumn('consumed')) {
+        // Booking used to fall back on column M, and wrote hours over whatever
+        // an older sheet kept there. It now needs a column made for it.
+        showFloatingToast('To book effort, add a column headed “Consumed” to the plan tab.', 'error');
+        return;
+      }
       renderTimesheetRows();
       showModal('timesheet-modal');
     }
@@ -5505,6 +5712,12 @@
             (state.baseline.capturedAt
               ? '<button id="clear-baseline-btn" class="px-3 py-1.5 border border-slate-300 hover:bg-slate-50 text-slate-600 rounded-lg font-semibold text-xs transition-colors">Clear</button>'
               : '') +
+            (state.previousBaseline
+              ? '<button id="restore-baseline-btn" title="Swap with the baseline kept before the last Re-capture or Clear" ' +
+                'class="px-3 py-1.5 border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 rounded-lg font-semibold text-xs transition-colors">' +
+                'Restore previous' + (state.previousBaseline.capturedAt ? ' (' + escapeHtml(state.previousBaseline.capturedAt) + ')' : '') +
+                '</button>'
+              : '') +
           '</div></div>';
 
       if (!state.baseline.items.length) return captureBar;
@@ -5622,10 +5835,26 @@
       if (capture) capture.onclick = captureBaseline;
       var clear = $('clear-baseline-btn');
       if (clear) clear.onclick = clearBaselineNow;
+      var restore = $('restore-baseline-btn');
+      if (restore) restore.onclick = restorePreviousBaselineNow;
     }
 
+    /**
+     * Re-capturing adopts every slip since the last capture, which is the
+     * opposite of what a baseline is for - so it asks first, and the one it
+     * replaces is kept in a hidden tab, ready to be restored from here.
+     */
     function captureBaseline() {
       if (!ensureWritable()) return;
+      var current = state.baseline;
+      if (current.items.length && !window.confirm(
+          'Re-capture replaces the dates committed on ' + (current.capturedAt || 'the last capture') +
+          ' for ' + current.items.length + ' deliverable(s) with today\u2019s dates — every slip since then ' +
+          'becomes the new commitment.\n\nThe current baseline is kept in a hidden tab and can be restored ' +
+          'from this view. Re-capture now?')) {
+        return;
+      }
+      var replaced = current.items.length ? { capturedAt: current.capturedAt, count: current.items.length } : null;
       updateStatus('Capturing baseline…', 'syncing');
       callBackend('saveBaseline', [state.connectedSheetId],
         function (res) {
@@ -5639,9 +5868,11 @@
           state.baseline = { capturedAt: (res && res.capturedAt) || toISO(today()), items: items };
           state.baselineIndex = {};
           items.forEach(function (b) { state.baselineIndex[b.rowNum] = b; });
+          if (replaced && (!res || res.keptPrevious !== false)) state.previousBaseline = replaced;
           renderTasksAndTracks();
           renderSummaryPanel();
-          showFloatingToast('Baseline captured — ' + items.length + ' deliverables frozen', 'success');
+          showFloatingToast('Baseline captured — ' + items.length + ' deliverables frozen' +
+            (replaced ? ' (the previous one can be restored)' : ''), 'success');
         },
         function (err) {
           updateStatus('Capture failed', 'error');
@@ -5652,17 +5883,113 @@
 
     function clearBaselineNow() {
       if (!ensureWritable()) return;
+      var current = state.baseline;
+      if (!window.confirm('Clear the baseline captured on ' + (current.capturedAt || '?') + ' (' +
+          current.items.length + ' deliverables)?\n\nIt is kept in a hidden tab and can be restored from this view.')) {
+        return;
+      }
+      var replaced = current.items.length ? { capturedAt: current.capturedAt, count: current.items.length } : null;
       callBackend('clearBaseline', [state.connectedSheetId],
-        function () {
+        function (res) {
           state.baseline = { capturedAt: '', items: [] };
           state.baselineIndex = {};
+          if (replaced && (!res || res.keptPrevious !== false)) state.previousBaseline = replaced;
           renderTasksAndTracks();
           renderSummaryPanel();
-          showFloatingToast('Baseline cleared');
+          showFloatingToast('Baseline cleared — it can be restored from the Drift view');
         },
         function (err) {
           console.error('clearBaseline failed:', err);
           showFloatingToast('Could not clear the baseline tab.', 'error');
+        });
+    }
+
+    /* ================================================================
+     * Data check
+     *
+     * The backend looks for the mistakes that leave the chart wrong without
+     * anything looking broken - a ref copied with its row, money counted as
+     * hours, a date stored as text and read day first - and names the rows.
+     * ================================================================ */
+
+    function renderChecksBadge() {
+      var badge = $('checks-badge');
+      if (!badge) return;
+      var warnings = (state.checks || []).filter(function (c) { return c.level === 'warn'; }).length;
+      $('checks-count').innerText = warnings;
+      badge.classList.toggle('hidden', !warnings);
+      badge.classList.toggle('flex', !!warnings);
+      if ($('checks-modal') && !$('checks-modal').classList.contains('hidden')) renderChecksBody();
+    }
+
+    function openChecksModal() {
+      renderChecksBody();
+      showModal('checks-modal');
+    }
+
+    function closeChecksModal() { hideModal('checks-modal'); }
+
+    function renderChecksBody() {
+      var body = $('checks-body');
+      if (!body) return;
+      var checks = state.checks || [];
+      var item = function (c) {
+        var warn = c.level === 'warn';
+        return '<div class="flex gap-2 py-2 border-b border-slate-100">' +
+          '<span class="shrink-0">' + (warn ? '⚠' : 'ℹ') + '</span>' +
+          '<div class="min-w-0"><div class="font-bold ' + (warn ? 'text-amber-900' : 'text-slate-700') + '">' +
+            escapeHtml(c.title) + '</div>' +
+          (c.detail ? '<div class="text-slate-600">' + escapeHtml(c.detail) + '</div>' : '') +
+          (c.rows && c.rows.length
+            ? '<div class="text-slate-500 font-mono text-[10px] mt-0.5">row' + (c.rows.length > 1 ? 's ' : ' ') +
+              escapeHtml(c.rows.join(', ')) + '</div>'
+            : '') +
+          '</div></div>';
+      };
+      var warnings = checks.filter(function (c) { return c.level === 'warn'; });
+      var notes = checks.filter(function (c) { return c.level !== 'warn'; });
+      var html = '';
+      html += warnings.length ? warnings.map(item).join('')
+        : '<div class="py-2 text-emerald-700 font-semibold">Nothing that looks wrong.</div>';
+      if (notes.length) {
+        html += '<div class="mt-3 mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Worth knowing</div>' +
+          notes.map(item).join('');
+      }
+      if (state.columns) {
+        html += '<div class="mt-3 mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Columns read from the plan tab</div>' +
+          '<table class="w-full text-[11px]"><tbody>' +
+          ['ref', 'title', 'trackId', 'stage', 'amount', 'start', 'end', 'comment', 'currency', 'unit', 'consumed']
+            .map(function (key) {
+              var c = state.columns[key];
+              return '<tr class="border-b border-slate-100"><td class="py-1 pr-3 font-semibold text-slate-700">' +
+                escapeHtml(FIELD_NAMES[key] || key) + '</td><td class="py-1">' +
+                (c ? 'column <strong>' + escapeHtml(c.column) + '</strong>' +
+                     (c.header ? ' — “' + escapeHtml(c.header) + '”' : '') +
+                     (c.byPosition ? ' <span class="text-amber-700">(by position: its header is not recognised)</span>' : '')
+                   : '<span class="text-slate-400">none</span>') +
+                '</td></tr>';
+            }).join('') + '</tbody></table>';
+      }
+      body.innerHTML = html;
+    }
+
+    /** Swaps the baseline with the one kept before the last Re-capture or Clear. */
+    function restorePreviousBaselineNow() {
+      if (!ensureWritable() || !state.previousBaseline) return;
+      var prev = state.previousBaseline;
+      if (!window.confirm('Restore the baseline captured on ' + (prev.capturedAt || '?') + ' (' + prev.count +
+          ' deliverables)? The current one is kept in its place, so this can be undone the same way.')) {
+        return;
+      }
+      updateStatus('Restoring baseline…', 'syncing');
+      callBackend('restorePreviousBaseline', [state.connectedSheetId],
+        function (res) {
+          updateStatus('Connected', 'connected');
+          reloadFromSheetSoon('Baseline of ' + ((res && res.capturedAt) || prev.capturedAt) + ' restored', 'success');
+        },
+        function (err) {
+          updateStatus('Restore failed', 'error');
+          showFloatingToast('Could not restore the baseline: ' + (err && err.message ? err.message : err), 'error');
         });
     }
 
@@ -5833,6 +6160,7 @@
           closeTaskModal();
           closeTimesheetModal();
           closeResolveModal();
+          closeChecksModal();
           toggleSummaryPanel(false);
           toggleWheelMenu(false);
           toggleViewMenu(false);
@@ -5928,6 +6256,8 @@
     window.openTaskModal = openTaskModal;
     window.openNewTaskModal = openNewTaskModal;
     window.pickExistingTrack = pickExistingTrack;
+    window.openChecksModal = openChecksModal;
+    window.closeChecksModal = closeChecksModal;
     window.__getDensityColor = getDensityColor;   // measured by the contrast test
     window.closeTaskModal = closeTaskModal;
     window.saveTaskModal = saveTaskModal;

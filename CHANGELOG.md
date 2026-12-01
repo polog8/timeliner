@@ -13,7 +13,8 @@ correction du FTE), puis l'édition complète depuis le Gantt et trois fonctionn
 d'analyse. Les ajouts de la seconde série sont signalés par **[v2]**, ceux de la
 troisième par **[v3]**, ceux de la quatrième par **[v4]**, ceux de la cinquième
 par **[v5]** (section 7 : les tracks deviennent automatiques, et le portfolio
-gagne ses vues, ses filtres et ses jeux de plans enregistrés).
+gagne ses vues, ses filtres et ses jeux de plans enregistrés), ceux de la sixième par
+**[v6]** (section 8 : les correctifs issus de l'audit des erreurs d'utilisation).
 
 ---
 
@@ -660,3 +661,117 @@ Les limites déjà signalées tiennent toujours : le code n'a jamais tourné dan
 projet Apps Script, le CDN Tailwind reste bloqué par le proxy (seul le canevas du
 Gantt, qui a sa propre feuille de style, est vérifié à l'écran), et le classeur ne
 contient pas de valeurs calculées en cache.
+
+---
+
+## 8. Sixième série **[v6]** — les correctifs de l'audit
+
+L'audit des erreurs d'utilisation (`ERREURS-UTILISATEUR.md`) a reproduit 57 cas. Les
+plus graves étaient des défauts du code, pas des erreurs de saisie. Tous les correctifs
+proposés sont appliqués, plus deux qui manquaient à la liste.
+
+### 8.1 Les écritures ne touchent plus que leurs cellules
+
+- **Plus de bloc relu puis réécrit.** Pour écrire plusieurs cellules d'un coup, l'outil
+  relisait tout le bloc qui les séparait et le réécrivait : chaque formule de ce bloc
+  devenait une valeur. Modifier un titre et une date effaçait la formule du montant
+  entre les deux ; un lot déplaçant les lignes 2 et 10 aplatissait les formules des
+  lignes 3 à 9. Les cellules sont maintenant écrites par groupes de cellules contiguës,
+  et seulement celles-là.
+- **Une formule n'est jamais écrasée.** La cellule est laissée à sa formule, l'outil dit
+  laquelle il a gardée et relit la feuille. Une date calculée suit ce dont elle dépend ;
+  « Shift all dates » ne décale que les dates en valeurs. Retirer du graphique un
+  livrable aux dates calculées est refusé en entier plutôt qu'à moitié.
+- **« Remove from chart »** laisse une note sur la cellule avec les dates d'avant.
+
+### 8.2 Les colonnes ne peuvent plus être détournées
+
+- La **première** colonne reconnue l'emporte, plus la dernière.
+- Une position par défaut n'est utilisée que si aucune colonne reconnue ne l'occupe :
+  supprimer la colonne cachée Line, ou insérer une colonne devant, ne fait plus lire
+  Stage comme ligne ni Amount comme date. Sans Start ou End identifiable, le chargement
+  s'arrête avec un message au lieu de tracer une barre de 1900 à 2026.
+- **Noms retirés** parce qu'ils désignent souvent une colonne de l'utilisateur : `nom`,
+  `name`, `code`, `item`, `no`, `done`, `actual`, `réalisé`, `passé`. **Ajoutés** :
+  `date de début`, `date de fin`, `intitulé`, `désignation`, `booked`, `temps passé`.
+- **Consumed n'est lu que sous son en-tête** : la colonne M d'une ancienne feuille n'est
+  plus lue ni écrasée comme heures consommées. Sans cette colonne, la saisie des temps
+  est désactivée avec une explication.
+- Une écriture vers une colonne absente est refusée (ou signalée, si le reste a pu être
+  écrit) au lieu d'être perdue en silence.
+- Les **onglets** sont trouvés malgré la casse, les espaces et les tirets (`plan `,
+  `Gates System`).
+
+### 8.3 Ce qui revenait en arrière ne revient plus
+
+- **Le plan décide du stage.** Depuis la v5, un déplacement de ligne écrivait le stage de
+  chaque ligne dans l'onglet `tracks`, qui l'emportait ensuite : un stage modifié
+  repassait à l'ancien au rechargement. L'onglet ne complète plus qu'une ligne sans
+  stage, et un déplacement n'y écrit plus de stage.
+- **Un stage changé dans l'éditeur s'applique à toute la ligne** (une ligne n'a qu'un
+  stage), en une écriture groupée, annulation comprise.
+- **Ctrl+Z annule un déplacement de ligne**, à l'écran comme dans l'onglet `tracks`.
+- **Renommer une Ref renomme sa ligne sur place** : les livrables qui la partagent
+  suivent, au lieu de rester sur l'ancien nom ; seule, la ligne ne part plus en bas.
+  L'éditeur gardait en champ caché l'identifiant de ligne même quand il affichait « sa
+  propre ligne », ce qui figeait la ligne sur l'ancienne Ref : corrigé. Une ligne
+  « à soi » s'écrit désormais avec une cellule Line vide, qui suit la Ref.
+
+### 8.4 La baseline ne se perd plus d'un clic
+
+*Re-capture* et *Clear* demandent confirmation ; la baseline remplacée est copiée dans un
+onglet caché `baseline-previous`, et la vue Drift propose **Restore previous**. La
+restauration est un échange, donc elle se défait de la même façon.
+
+### 8.5 Le contrôle des données
+
+Au chargement, un badge ⚠ compte ce qui est probablement faux, et un panneau le détaille
+avec les lignes concernées, sans rien modifier :
+
+- Ref utilisée par plusieurs lignes, Ref vide, Ref stockée comme nombre, Line qui porte
+  encore une Ref renommée dans la feuille ;
+- stage absent de l'onglet `stages` (avec l'orthographe attendue), livrable sans stage,
+  en-tête dans l'onglet `stages` ;
+- unité écrite de plusieurs façons, travail dans une unité absente de `capacity`,
+  capacité tapée en heures, lignes de capacité qui se chevauchent ;
+- devise non reconnue, gros montant sans devise, montant négatif, montant ambigu tapé en
+  texte (`1.200`, `2k`) avec la valeur lue ;
+- date tapée en texte et lue jour d'abord, date illisible citée telle quelle, année hors
+  2000–2100, ligne d'en-tête manquante ;
+- onglet lu sous un nom voisin, ordre de ligne tapé en texte, cellules calculées par
+  formule ;
+- et la **colonne d'où chaque champ est lu**, en marquant celles trouvées seulement par
+  leur position.
+
+Les **mois en toutes lettres** sont maintenant compris en français (`5 avril 2026`,
+`1er janv. 2027`) : avant, seuls ceux qui commencent comme en anglais l'étaient, et les
+autres lignes disparaissaient.
+
+### 8.6 Portfolio
+
+- Un plan enregistré deux fois (même sous forme de lien et d'ID) est **compté une fois**,
+  signalé en tête de page et sur sa ligne dans la fenêtre Plans.
+- « Seulement l'unité de chaque personne » compare les unités **sans tenir compte de la
+  casse** ; un plan qu'il vide entièrement est **expliqué**, avec les unités qu'il
+  utilise.
+- Deux écritures d'un même nom qui ne diffèrent que par la casse ou les espaces comptent
+  pour une personne (ou un sujet).
+
+### 8.7 Vérification
+
+Chaque correctif a été vérifié sur le scénario qui reproduisait le problème :
+
+- **backend** : 24 contrôles dédiés ;
+- **contrôle des données** : 25 contrôles, et le classeur modèle ne lève aucun
+  avertissement ;
+- **de bout en bout**, sur la vraie page branchée sur le vrai backend : formules
+  gardées, stage d'une ligne partagée qui tient au rechargement, Ctrl+Z d'un
+  déplacement de ligne, confirmation / annulation / restauration de la baseline, Ref
+  renommée, note de « Remove from chart », badge et panneau du contrôle ;
+- **portfolio** : 6 contrôles dans la page ;
+- toutes les suites précédentes restent vertes, le modèle passe toujours dans le vrai
+  backend et ses 7 formules donnent les mêmes valeurs.
+
+Les limites tiennent toujours : le code n'a jamais tourné dans un vrai projet Apps
+Script, et le CDN Tailwind est bloqué ici, donc l'apparence des fenêtres et du badge
+n'est pas vérifiée à l'écran (leur contenu l'est).

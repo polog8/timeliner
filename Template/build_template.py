@@ -173,7 +173,7 @@ tabs = [
     ("mg-hc", "Yes, row 1", "Same shape. Drawn as an orange dotted line with an H/C badge."),
     ("tracks", "Written by the tool", "OPTIONAL. A = line id, B = label, C = order, D = stage. Holds the top-to-bottom order of the chart rows. Rewritten whenever you drag a row to a new position; you never have to type in it."),
     ("capacity", "Yes, row 1", "OPTIONAL. A = unit, B = from, C = to, D = FTE. How many people a unit has over a period; rows for one unit add up. Drives the over-capacity warnings and the Capacity view."),
-    ("baseline", "Written by the tool", "OPTIONAL. Filled in when you press \u201cCapture baseline\u201d. Freezes the plan so the Drift view can show what moved since. Matched by Ref, so rows can be inserted in the plan afterwards."),
+    ("baseline", "Written by the tool", "OPTIONAL. Filled in when you press \u201cCapture baseline\u201d. Freezes the plan so the Drift view can show what moved since. Matched by Ref, so rows can be inserted in the plan afterwards. A Re-capture or Clear keeps the previous one in a hidden \u201cbaseline-previous\u201d tab, restorable from the Drift view."),
 ]
 for name, hdr, desc in tabs:
     put(f"B{r}", name, bold=True)
@@ -209,7 +209,7 @@ cols = [
     ("J", "Status", "Free column, IGNORED by the planner. Yours to use."),
     ("K", "Currency", "EUR (or euro / the euro sign) marks a monetary item, drawn in green and totalled separately. Anything else, including blank, means man-hours."),
     ("L", "Unit", "Department or team. Drives the filter chips and the per-unit colour. Blank becomes \"Unassigned\"."),
-    ("M", "Consumed", "Hours actually booked against the deliverable since it started, cumulative. Fills the bar in proportion to the plan. Leave blank or 0 when nothing has been booked."),
+    ("M", "Consumed", "Hours actually booked against the deliverable since it started, cumulative - not this week's hours. Fills the bar in proportion to the plan. Read only under this header (or Spent / Booked / Consommé): without it, booking is off rather than written into somebody else's column."),
 ]
 for letter, hdr, desc in cols:
     put(f"B{r}", letter, bold=True)
@@ -231,10 +231,12 @@ notes = [
     "Effort is spread evenly over the days of a deliverable, which is how the monthly FTE curve and the yearly summary are built.",
     "Conversion used by the tool: 1580 h/year = 1 FTE (131.7 h/month). This is a fixed convention in the code, not a cell you can change here.",
     "To fill this in you need a Ref, a Title, a Stage, an Amount and two dates. Everything else is optional, and column C is written by the planner, not by you.",
-    "Columns can be moved if you rename the header: the planner recognises, among others, Title/Titre, Line/Track/Lane, Stage/Phase, Amount/Montant, Start/Debut, End/Fin, Currency/Devise, Unit/Departement. Leave the layout as-is and you never have to think about it.",
+    "Columns are found by their header, so they can be moved: the planner recognises, among others, Title/Titre, Line/Track/Lane, Stage/Phase, Amount/Montant, Start/Début/Date de début, End/Fin/Date de fin, Currency/Devise, Unit/Département, Consumed/Consommé. The FIRST column with a recognised header wins. A column whose header is not recognised is read at its usual position only if no recognised column sits there. The planner's Data check lists the column each field was read from.",
+    "Formulas are safe: the planner never overwrites a cell that holds one. A date computed by a formula cannot be dragged - change what it is computed from.",
     "Adding extra tabs is safe - only the named tabs are read.",
     "The planner can edit the plan tab back: drag a bar sideways to reschedule it, drag it onto another track to move it there, double-click an empty spot on a track to create a deliverable, and use the editor to change the title, track, stage, dates, amount, currency, unit and comment.",
-    "Removing a deliverable from the chart only blanks its two date cells (they become N/A). The row, its title and its amount stay in the sheet, and setting dates again brings it straight back.",
+    "Removing a deliverable from the chart only blanks its two date cells (they become N/A), and a note on the start cell keeps the dates it had. The row, its title and its amount stay in the sheet, and setting dates again brings it straight back.",
+    "When the planner opens, its Data check lists what is probably wrong in the sheet - a ref used twice, a stage spelt differently, money without a currency, a date stored as text - with the rows to look at. Nothing is changed for you.",
 ]
 for text in notes:
     put(f"B{r}", "-", bold=True)
@@ -486,10 +488,10 @@ for ri in range(2 + len(_track_order), 2 + len(_track_order) + 10):
 tracks_note = tracks_ws.cell(row=2, column=6,
     value="WRITTEN BY THE PLANNER. One row per chart line, in the order the chart draws them. Drop a bar on "
           "the seam between two rows and the line moves there; this tab is rewritten to match, numbered in tens. "
-          "You never have to type in it. LABEL, if you fill one in, is shown instead of the id. STAGE, when "
-          "filled, overrides the stage the first deliverable of that line declares. A line listed here but used "
-          "by no deliverable is simply not drawn. Delete the tab and the chart falls back to the order the "
-          "deliverables appear in the plan.")
+          "You never have to type in it. LABEL, if you fill one in, is shown instead of the id. STAGE is used "
+          "only for a line none of whose deliverables states a stage: the plan tab always decides. A line listed "
+          "here but used by no deliverable is simply not drawn. Delete the tab and the chart falls back to the "
+          "order the deliverables appear in the plan.")
 tracks_note.font = Font(name=FONT, size=10, italic=True, color=MUTED)
 tracks_note.alignment = Alignment(vertical="top", wrap_text=True)
 tracks_ws.merge_cells(start_row=2, start_column=6, end_row=10, end_column=6)
