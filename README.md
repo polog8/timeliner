@@ -9,6 +9,7 @@ Deliverables Gantt planner and scheduler, driven by a Google Sheet.
 | `Code/portfolio.html` | Read-only portfolio across several plans, served at `?page=portfolio`. |
 | `Template/` | A ready-to-use reference workbook (`.xlsx`) plus the schema documentation. |
 | `CHANGELOG.md` | Everything fixed and added since the first version (in French). |
+| `ERREURS-UTILISATEUR.md` | The mistakes a user can make and what each one actually does, with the fixes to come (in French). |
 
 ## Setup
 
