@@ -82,7 +82,7 @@ var PLAN_DEFAULT_COLS = {
 var COLUMN_ALIASES = {
   ref: ['ref', 'reference', 'id', 'item', 'code', 'no', 'n°'],
   title: ['title', 'deliverable', 'titre', 'livrable', 'name', 'nom'],
-  trackId: ['track', 'track id', 'trackid', 'lane', 'piste', 'ligne'],
+  trackId: ['line', 'track', 'track id', 'trackid', 'lane', 'piste', 'ligne'],
   stage: ['stage', 'phase', 'etape', 'étape', 'section'],
   amount: ['amount', 'mh', 'effort', 'montant', 'charge', 'quantity', 'qty'],
   start: ['start', 'start date', 'debut', 'début', 'date debut', 'date début'],

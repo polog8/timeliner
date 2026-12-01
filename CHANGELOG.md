@@ -596,6 +596,23 @@ déplacement n'envoie plus que les champs qu'il modifie.
   classeur réévaluées** avec un moteur Python, dont le nouveau décompte des lignes
   distinctes (19), qui concorde avec le backend.
 
+### 7.7 Compatibilité avec les plans existants
+
+- **Un plan construit sur le modèle précédent s'affiche à l'identique.** Vérifié en
+  passant le classeur de la version précédente dans l'ancien et le nouveau backend :
+  mêmes 25 livrables, mêmes lignes (`TRK-01`…), même ordre, mêmes stages, dates,
+  montants, consommé, gates et capacité. Une valeur dans la colonne de track
+  l'emporte toujours ; la `Ref` ne sert que quand elle est vide.
+- **Seul changement visible possible** : un onglet `tracks` rempli *partiellement* à la
+  main. Les lignes qu'il ne cite pas restaient en bas ; elles gardent désormais leur
+  place dans l'ordre du plan — c'est la correction du « mauvais ordre ».
+- **L'en-tête `Line` n'était pas reconnu par son nom.** Le nouveau modèle fonctionnait
+  seulement parce que la colonne était restée en C ; déplacée, c'est la colonne Stage
+  qui aurait été lue comme ligne. `line` rejoint les alias, avec un test qui déplace la
+  colonne et vérifie `Line`, `Track` et `Ligne`.
+- La baseline est indexée par numéro de ligne de la feuille, pas par track : une
+  baseline capturée avant reste valable quoi qu'il arrive aux tracks.
+
 Les limites déjà signalées tiennent toujours : le code n'a jamais tourné dans un vrai
 projet Apps Script, le CDN Tailwind reste bloqué par le proxy (seul le canevas du
 Gantt, qui a sa propre feuille de style, est vérifié à l'écran), et le classeur ne
