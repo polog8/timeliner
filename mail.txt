@@ -1,0 +1,43 @@
+Bonjour à tous,
+
+Une nouvelle version de l'outil de planning est en ligne, à la même adresse. Elle tient compte de vos remarques de la dernière fois.
+
+Votre template
+
+	•	Vous avez déjà commencé votre plan : gardez votre fichier, il s'affiche comme avant (mêmes livrables, mêmes lignes, mêmes dates). Pour suivre le temps passé, ajoutez seulement une colonne intitulée « Consumed » (par exemple en M).
+	•	Vous n'avez pas ou peu commencé : partez de la nouvelle template jointe.
+	•	Ouvrez-la dans Google Drive, puis Fichier → Enregistrer au format Google Sheets.
+	•	Remplacez les exemples par vos données. Les colonnes A à L sont dans le même ordre que dans l'ancienne : vous pouvez y coller vos lignes telles quelles.
+
+Ce qui change
+
+	•	Plus de tracks à gérer : chaque livrable a sa propre ligne, nommée d'après sa Ref, et la colonne Track peut rester vide (elle est masquée dans la nouvelle template).
+	•	Pour mettre deux livrables sur la même ligne, glissez la barre de l'un sur la ligne de l'autre.
+	•	Pour placer une ligne entre deux autres, déposez sa barre sur la limite entre elles.
+	•	Sélection multiple : Ctrl+clic (Cmd sur Mac) ou Maj+clic, puis glissez pour déplacer plusieurs livrables d'un coup.
+	•	Temps passé : bouton « ⏱ Book ». Chaque barre se remplit au fur et à mesure.
+	•	Baseline :
+	•	un nouveau livrable peut y entrer seul, sans toucher aux autres (« Add to baseline », dans la fenêtre d'édition) ;
+	•	re-capturer ou effacer la baseline demande désormais une confirmation, et la précédente peut être restaurée.
+	•	Lignes ajoutées dans la feuille : vous pouvez insérer ou supprimer des lignes directement dans la feuille. L'outil et la baseline retrouvent chaque livrable par sa Ref.
+	•	Retours en arrière : les modifications ne reviennent plus en arrière au rechargement, et Ctrl+Z annule aussi un déplacement de ligne.
+	•	Formules : l'outil n'écrase plus les formules de vos feuilles. Une date calculée par une formule ne se déplace donc pas à la souris.
+	•	Lisibilité : le texte est lisible sur toutes les barres.
+	•	Nouveau Portfolio (menu ⚙️ View → 🗂 Portfolio) :
+	•	plusieurs plans à la fois, classés par sujet ou par personne, puis par stage ;
+	•	filtre par unité et vue compacte ;
+	•	des sélections de plans enregistrées, que l'on retrouve à la reconnexion ;
+	•	pour y ajouter votre plan, bouton ⚙️ Plans : lien de la feuille, votre nom, le sujet et votre unité.
+	•	Badge ⚠ : dans la barre d'outils, il signale ce qui est probablement faux dans votre feuille, avec les numéros de ligne (Ref en double, stage mal orthographié, montant en euros sans devise…).
+
+Quelques règles pour que tout fonctionne
+
+	•	Une Ref unique par livrable : après un copier-coller de ligne, pensez à la changer.
+	•	Un montant en euros doit porter « EUR » dans Currency, sinon il est compté en heures.
+	•	Le stage s'écrit exactement comme dans l'onglet stages, sur chaque ligne.
+	•	Consumed contient le total des heures depuis le début, pas celles de la semaine.
+	•	Ne supprimez ni la ligne d'en-tête ni la colonne C.
+
+N'hésitez pas à me faire vos retours.
+
+Bonne journée,
