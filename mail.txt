@@ -1,0 +1,48 @@
+Proposition pour le Challenge 4, dans la continuité de tes causes racines. Comme pour le 3, les parties retour d'expérience sont à ajuster une fois les actions lancées.
+
+**Notes**
+
+4.1 – 3 quick wins (faible effort, scope ETYVM) :
+1. **Yellow Pages V0 :** un référentiel unique (Google Sheet partagé) avec nom, fonction, domaines de compétence, projets et coordonnées. Il est alimenté par un Google Form de 5 min que chacun remplit. Gaspillages ciblés : attente, mouvement, dispersion.
+2. **Processus de mise à jour :** un propriétaire des données par équipe, une étape « mettre à jour les Yellow Pages » dans les checklists d'arrivée, de départ et de mobilité, et une revue trimestrielle. Gaspillage ciblé : défauts (la cause racine).
+3. **Point d'entrée unique :** un canal Teams « Qui fait quoi ? » où les questions et les réponses sont visibles par tous. Gaspillages ciblés : stock dans les boîtes mail, surproduction, transport. Ça décharge aussi les personnes « qui savent tout ».
+
+Action de fond : développement Agile de l'outil Yellow Pages (recherche par compétence ou mot-clé), à partir des retours du V0.
+
+4.2 – Plan d'actions :
+- **QW3 Canal Teams :** Paul + core team, 18/12/2026. KPI : délai de réponse < 24 h, moins de mails directs aux personnes clés.
+- **QW1 Yellow Pages V0 :** Paul (pilote), collecte via la core team, 29/01/2027. KPI : % de recherches résolues en autonomie, temps moyen pour trouver un interlocuteur (comparé à la mesure du 2.3).
+- **QW2 Processus de mise à jour :** Paul + HO/managers ETYVM, 26/02/2027. KPI : taux de fiches à jour (cible > 90 %), baisse des mauvaises redirections.
+- **Outil Yellow Pages (Agile) :** Paul, T2 2027, puis extension à ETYV.
+
+4.3 – Handover & gouvernance :
+- Désigner un propriétaire du référentiel (HO ou référent) une fois la réorg stabilisée. Le pilote assure l'intérim d'ici là.
+- Documenter un mode d'emploi et la procédure de mise à jour, et intégrer les Yellow Pages au kit d'accueil des nouveaux arrivants.
+- Suivre les KPI dans un rituel existant (réunion d'équipe mensuelle) plutôt que dans une nouvelle réunion.
+- Étendre à ETYV après validation sur ETYVM.
+
+**Where did you have success / issues / outcomes?**
+
+Success: Les quick wins découlent directement des causes racines du Challenge 3, et chaque action cible un gaspillage identifié. Le V0 sur Google Sheet apporte de la valeur sans attendre le développement de l'outil.
+
+Issues: La réorg complique la désignation d'un propriétaire des données et d'un sponsor (absence de HO). La faible disponibilité des équipes limite aussi le temps pour renseigner les compétences, d'où le choix d'un formulaire court.
+
+Outcomes: On passe d'une logique « développer un outil » à une logique « outil + processus + gouvernance ». Le V0 sert de test réel pour valider l'usage avant d'investir dans le développement Agile.
+
+**Next steps to complete the challenge?**
+
+→ Lancer le canal Teams et le formulaire de collecte des compétences.
+→ Faire valider le plan d'actions et les propriétaires par la core team et le sponsor.
+→ Mesurer les KPI avant/après sur les premiers mois pour préparer le Challenge 5.
+
+**Strengths / To Improve**
+
+Strengths: Un plan d'actions réaliste et peu coûteux, adapté à la faible disponibilité des équipes, avec des KPI pour mesurer le gain.
+
+To Improve: Sécuriser un sponsor et un propriétaire durable malgré la réorg, et fixer des cibles chiffrées une fois le lead time initial mesuré.
+
+**Retrospective of the difficulties encountered and lessons learned**
+
+La principale difficulté a été de résister à l'envie de lancer directement le développement de l'outil. La leçon : un quick win simple, un fichier partagé et un processus de mise à jour, apporte déjà une grande partie du gain et valide le besoin. Sans gouvernance ni propriétaire, même le meilleur outil retomberait dans le travers de l'organigramme obsolète.
+
+Pour le 4.2, tu peux aussi créer un onglet « Action Plan » (Action | Responsable | Échéance | KPI | Statut), comme tu l'as fait pour les 8 wastes. Ça donne un livrable plus lisible que du texte dans une cellule.
