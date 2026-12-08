@@ -106,14 +106,19 @@ on 2026-12-01. Its dates were 2026-01-05 → 2026-01-30. »
 | 2.6 | Date en texte avec le mois en toutes lettres | Avant : seuls janvier, mars, septembre, octobre, novembre étaient compris. | ✅ tous les mois français et leurs abréviations (`5 avril 2026`, `1er janv. 2027`) ; 🔎 une date illisible (`TBD`, `Q2 2026`) est citée telle quelle |
 | 2.7 | Année 2206 au lieu de 2026 | La frise s'étend sur 180 ans. | 🔎 dates hors 2000–2100 |
 | 2.8 | Unité écrite `software` ici et `Software` là | Deux unités ; la mal orthographiée échappe aux alertes de surcharge. | 🔎 orthographes multiples, et travail dans une unité absente de `capacity` |
-| 2.9 | Capacity saisie en heures (1580 au lieu de 1) | L'unité ne paraît jamais surchargée. | 🔎 capacité > 50 FTE |
-| 2.10 | Deux lignes de capacity qui se chevauchent | Elles s'additionnent (2 + 2 = 4 FTE). | 🔎 (information : c'est voulu, mais c'est dit) |
+| 2.9 | Capacity : moins de 50 heures saisies sans unité (`40` pour 40 h) | Depuis que `capacity` est en heures, un chiffre sous 50 est lu comme des FTE : 40 FTE. (Avant, c'était l'inverse : 1580 saisi pour 1 FTE rendait l'unité inépuisable — c'est désormais la bonne façon d'écrire.) | ✅ `40 h` est lu en heures, `2 FTE` / `2 ETP` en FTE ; 🔎 tout chiffre de 10 à 49, avec sa conversion |
+| 2.10 | Deux lignes de capacity qui se chevauchent | Leurs heures s'additionnent. | 🔎 (information : c'est voulu, mais c'est dit) |
 | 2.11 | Onglet « Gates System » au lieu de `gates-system` | Aucune gate, aucune erreur. | ✅ les onglets sont trouvés malgré la casse, les espaces et les tirets |
 | 2.12 | Portfolio : le même plan enregistré deux fois | Effort doublé. | ✅ compté une fois, signalé en tête de page et dans la fenêtre Plans (même sous forme de lien et d'ID) |
 | 2.13 | Portfolio : une personne écrite de deux façons | Deux personnes. | ✅ si seules la casse ou les espaces diffèrent ; ⚪ « Mike Okafor » / « M. Okafor » |
 | 2.14 | Portfolio : unité du registre ≠ unité du plan, avec « seulement l'unité de chaque personne » | Le plan disparaissait sans un mot. | ✅ comparaison sans casse ; un plan vidé est expliqué, avec les unités qu'il utilise |
 | 2.15 | Consumed saisi chaque semaine au lieu du cumul | Le total est remplacé chaque semaine. | ⚪ |
 | 2.16 | Amount saisi en jours au lieu d'heures | Effort sous-estimé d'un facteur 7 à 8. | ⚪ |
+| 2.17 | Heures réellement pointées (Booked) saisies à la semaine au lieu du cumul | La barre de suivi compare une semaine à des mois d'heures allouées. | ⚪ (comme Consumed : c'est un total depuis le début) |
+| 2.18 | « Booked on » oublié, ou chiffre réel jamais remis à jour | Sans date, le chiffre est comparé à la théorie du jour même : un relevé ancien paraît en retard. | ✅ la fenêtre ✎ Hours date d'office un nouveau chiffre ; avec une date, la comparaison se fait à cette date, et une date de plus de 7 jours s'affiche en orange |
+| 2.19 | Booked ou une date de `capacity` en texte (`tbd`, `bientôt`) | Le chiffre est ignoré. | 🔎 « cannot read », avec la ligne de `capacity` |
+| 2.20 | Heures réelles saisies pour une unité, pas pour l'autre | Comparer ces heures à l'allocation de toutes les unités ferait croire à un grand retard. | ✅ le verdict ne porte que sur les unités qui ont un chiffre réel, et le dit |
+| 2.21 | Allocation sans From ni To | Les heures ne peuvent pas être réparties dans le temps. | 🔎 la ligne est signalée et laissée de côté ; la fenêtre ✎ Hours refuse de l'enregistrer |
 
 ---
 
@@ -161,6 +166,8 @@ on 2026-12-01. Its dates were 2026-01-05 → 2026-01-30. »
 | 5.3 | Colonne M plus jamais lue ni écrite comme Consumed sans en-tête. | ✅ |
 | 5.4 | Base FTE : 1 560 h → 1 580 h, chiffres en FTE − 1,3 %. | ⚪ |
 | 5.5 | Refs souvent absentes. | 🔎 |
+| 5.6 | Onglet `capacity` en FTE (1, 2.5…) : ces chiffres, sous 50, restent lus comme des FTE et sont convertis en heures. | ✅ |
+| 5.7 | Onglet `capacity` sans colonnes Booked, avec la note du modèle à droite : la première saisie d'heures réelles crée les deux colonnes dans les premières colonnes vides, sans toucher à la note. | ✅ |
 
 ---
 

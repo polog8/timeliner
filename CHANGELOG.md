@@ -2,7 +2,8 @@
 
 Récapitulatif de tout ce qui a été corrigé et ajouté depuis la version initiale
 du dossier `Code` (commit `2f04b22`, `code.gs` 290 lignes + `index.html` 2015 lignes).
-État actuel : `code.gs` 616 lignes, `index.html` 3401 lignes, plus un dossier `Template`.
+État actuel : `code.gs` 2 591 lignes, `index.html` 7 117 lignes, `portfolio.html` 2 447 lignes,
+plus un dossier `Template`.
 
 Les fonctions et la logique de fonctionnement d'origine ont été conservées — voir
 la section « Ce qui n'a pas changé » en fin de document.
@@ -14,7 +15,9 @@ d'analyse. Les ajouts de la seconde série sont signalés par **[v2]**, ceux de 
 troisième par **[v3]**, ceux de la quatrième par **[v4]**, ceux de la cinquième
 par **[v5]** (section 7 : les tracks deviennent automatiques, et le portfolio
 gagne ses vues, ses filtres et ses jeux de plans enregistrés), ceux de la sixième par
-**[v6]** (section 8 : les correctifs issus de l'audit des erreurs d'utilisation).
+**[v6]** (section 8 : les correctifs issus de l'audit des erreurs d'utilisation), ceux
+de la septième par **[v7]** (section 9 : la capacité en heures et la barre de suivi du
+pointage, dans le planner et le portfolio).
 
 ---
 
@@ -775,3 +778,104 @@ Chaque correctif a été vérifié sur le scénario qui reproduisait le problèm
 Les limites tiennent toujours : le code n'a jamais tourné dans un vrai projet Apps
 Script, et le CDN Tailwind est bloqué ici, donc l'apparence des fenêtres et du badge
 n'est pas vérifiée à l'écran (leur contenu l'est).
+
+---
+
+## 9. Septième série **[v7]** — capacité en heures et suivi du pointage
+
+### 9.1 L'onglet `capacity` en heures allouées
+
+- La colonne D porte désormais **les heures allouées sur la période** (From → To), plus
+  un nombre de personnes. **Un chiffre sous 50 reste lu comme des FTE** et est converti
+  en heures sur la période : 1 FTE pendant un an = 1 580 h, 1 FTE d'octobre à juillet =
+  1 317 h. Un onglet rempli en FTE avec la première version donne donc exactement les
+  mêmes chiffres (vérifié ligne à ligne sur le modèle de septembre).
+- Le texte tranche les cas douteux : `40 h` vaut quarante heures, `2 FTE` (ou `2 ETP`)
+  deux personnes.
+- Les heures sont réparties mois par mois, un mois partiel au prorata de ses jours : la
+  vue Capacity garde ses couleurs, et peut maintenant s'afficher **en FTE ou en heures**.
+- Deux colonnes facultatives, **Booked** (heures réellement pointées, cumul) et
+  **Booked on** (date du chiffre), lues seulement sous leur en-tête : la note du modèle
+  posée à droite d'un ancien onglet n'est jamais lue comme des heures.
+
+### 9.2 La barre de suivi au-dessus du plan
+
+Pour les unités cochées dans la barre de filtres, une barre compare sur une même
+échelle :
+
+- les **heures allouées** (l'estimation ; pour une unité sans allocation, l'effort
+  prévu par ses livrables) — la fin de la piste ;
+- la **progression théorique** à aujourd'hui, si l'allocation était consommée
+  régulièrement — une ligne verticale ;
+- les heures **pointées dans les livrables** (Consumed) — une barre ;
+- les heures **réellement pointées** (Booked) — une barre, avec leur date, en orange si
+  elle a plus de 7 jours.
+
+Ce qui dépasse l'estimation est en rouge. Le verdict dit : **au-delà de l'estimation**,
+**en route pour la dépasser** au rythme actuel (avec la projection en fin de période,
+dès que 10 % de l'allocation est écoulée), **dans l'estimation**, ou **sous la
+théorie**. Il se fonde sur les heures réelles quand il y en a — comparées à la théorie
+à la date où elles ont été relevées, et seulement pour les unités qui en ont — et sur
+les heures des livrables sinon. Il signale aussi l'écart entre les deux pointages et
+des livrables qui prévoient plus que l'allocation.
+
+Rien n'est obligatoire : une mesure à zéro ou vide n'est pas dessinée, et sans aucune
+mesure la barre disparaît. Le menu **View ▸ Hours tracking** choisit la barre, les
+heures réelles, les heures des livrables et la ligne théorique (mémorisé).
+
+### 9.3 Saisir les heures réelles
+
+Le bouton **✎ Hours** de la barre (ou View ▸ *Allocated & real hours…*, ou le lien de la
+fenêtre ⏱ Book) ouvre l'onglet `capacity` en tableau : unité, période, heures allouées
+(avec leur conversion affichée pendant la saisie), heures réelles et date — que la
+fenêtre met à aujourd'hui dès qu'on change le chiffre. On peut ajouter une ligne. Seules
+les cellules modifiées sont écrites, une formule n'est jamais écrasée, l'onglet et ses
+colonnes Booked sont créés au besoin (dans les premières colonnes entièrement vides, sans
+toucher à une note), et une ligne déplacée dans la feuille entre-temps est retrouvée par
+son unité et sa période — ou refusée plutôt qu'écrite sur une autre.
+
+### 9.4 Portfolio
+
+Le même calcul, en version compacte, sur chaque en-tête de **sujet**, de **personne** et
+d'**unité** (pas sur les stages), et pour l'ensemble affiché dans la barre de synthèse.
+Il suit le filtre d'unités et « seulement l'unité de chaque personne » ; sous un en-tête
+d'unité, tout ce qui est dessous s'en tient à cette unité. L'infobulle détaille par plan
+et par unité. Mêmes options dans le menu View, mémorisées.
+
+### 9.5 Contrôle des données
+
+- L'avertissement « capacité tapée en heures » disparaît : c'est la nouvelle règle.
+- Nouveaux : un chiffre de 10 à 49 lu comme des FTE (probablement des heures sans « h »),
+  avec sa conversion ; ce que l'onglet `capacity` contient d'illisible (date, heures,
+  Booked, unité absente, allocation sans période), ligne par ligne ; une date Booked on
+  dans le futur ; et, pour information, les lignes données en FTE avec leur conversion.
+
+### 9.6 Modèle
+
+L'onglet `capacity` du modèle est en heures, par phase, avec une ligne en FTE
+(Software, `1` d'octobre à juillet) et des heures réelles relevées le 30 novembre 2026 :
+la vue Capacity montre quatre mois de surcharge (Software à l'été 2026, voulu), et la
+barre de suivi montre Electronics au-delà, Software en route pour dépasser, Systems sous
+la théorie, le reste dans l'estimation. Le bloc de contrôle du README du classeur gagne
+« heures pointées dans les livrables » et « heures réellement pointées ».
+
+### 9.7 Vérification
+
+- **backend** : 38 contrôles (lecture heures / FTE / texte, colonnes créées à côté d'une
+  note, ligne retrouvée après insertion, formule gardée, onglet créé, contrôle des
+  données) ;
+- **planner, de bout en bout** sur la vraie page et le vrai backend : 36 contrôles
+  (chiffres de la barre recalculés indépendamment, choix des barres mémorisé, filtre
+  d'unités, fenêtre ✎ Hours, ancien onglet FTE, plan sans capacité, vue Capacity en
+  heures) ;
+- **portfolio** : 20 contrôles sur trois classeurs lus par le vrai backend ;
+- **modèle** : relu par le vrai backend (aucun avertissement), formules recalculées, et
+  ouvert dans la page pour vérifier verdicts et mois de surcharge ;
+- **compatibilité** : les deux modèles de septembre donnent les mêmes livrables, et le
+  même effectif mois par mois ;
+- toutes les suites précédentes restent vertes. Le code de calcul est le même, mot pour
+  mot, dans le planner et le portfolio.
+
+Les limites tiennent toujours : jamais exécuté dans un vrai projet Apps Script, et
+l'apparence des fenêtres (Tailwind) n'est pas vérifiée à l'écran — la barre de suivi,
+elle, a son propre style et l'est.

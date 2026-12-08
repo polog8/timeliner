@@ -194,6 +194,34 @@
     #view-menu label.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: 11px; font-weight: 600; color: #334155; }
     #view-menu select { border: 1px solid #cbd5e1; border-radius: 6px; padding: 3px 6px; font-size: 11px; font-weight: 600; background: #f8fafc; max-width: 160px; }
     #view-menu .sep { border-top: 1px solid #e2e8f0; margin: 7px 0; }
+    #view-menu .menu-title { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: #94a3b8; padding: 2px 0; }
+    #view-menu label.row.indent { padding-left: 12px; }
+
+    /* ---------- hours tracking on headings ---------- */
+    .node-track { display: inline-flex; align-items: center; gap: 6px; padding-left: 8px; border-left: 1px solid rgba(0,0,0,0.15);
+      font-size: 10px; font-weight: 700; white-space: nowrap; }
+    .node-track .nt-bar { position: relative; display: inline-block; width: 96px; height: 10px; background: #e2e8f0; border-radius: 3px; }
+    .node-track .nt-lane { position: absolute; left: 0; right: 0; height: 4px; }
+    .node-track .nt-real { top: 0; }
+    .node-track .nt-activities { top: 6px; }
+    .node-track .nt-activities.nt-only { top: 0; height: 10px; }
+    .node-track .nt-fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 2px; }
+    .node-track .nt-real .nt-fill { background: #4338ca; }
+    .node-track .nt-activities .nt-fill { background: #0e7490; }
+    .node-track .nt-fill.nt-beyond { background: #dc2626; }
+    .node-track .nt-overzone { position: absolute; top: 0; bottom: 0; right: 0; border-radius: 0 3px 3px 0;
+      background: repeating-linear-gradient(135deg, #fee2e2, #fee2e2 3px, #fecaca 3px, #fecaca 6px); }
+    .node-track .nt-theory, .node-track .nt-refmark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px;
+      box-shadow: 0 0 0 1px #ffffff; }
+    .node-track .nt-theory { background: #0f766e; }
+    .node-track .nt-refmark { background: #0f172a; }
+    .node-track .nt-text { font-variant-numeric: tabular-nums; }
+    .ts-status { font-weight: 800; font-size: 10px; padding: 1px 7px; border-radius: 999px; }
+    .ts-st-over { background: #fee2e2; color: #991b1b; }
+    .ts-st-heading { background: #fef3c7; color: #92400e; }
+    .ts-st-under { background: #e0f2fe; color: #075985; }
+    .ts-st-ok { background: #dcfce7; color: #166534; }
+    .ts-st-none { background: #f1f5f9; color: #475569; }
 
     #tooltip {
       position: absolute; display: none; background: #0f172a; color: white;
@@ -276,6 +304,16 @@
             <input type="checkbox" id="line-labels-toggle" onchange="toggleLineLabels(this.checked)" checked class="accent-indigo-600 cursor-pointer"></label>
           <label class="row"><span>Only each person's own unit</span>
             <input type="checkbox" id="own-unit-toggle" onchange="toggleOwnUnit(this.checked)" class="accent-indigo-600 cursor-pointer"></label>
+          <div class="sep"></div>
+          <div class="menu-title">Hours tracking</div>
+          <label class="row" title="Hours booked against the estimate on each subject, person and unit heading"><span>Bar on each heading</span>
+            <input type="checkbox" id="tracking-toggle" onchange="toggleTracking('show', this.checked)" checked class="accent-indigo-600 cursor-pointer"></label>
+          <label class="row indent" title="The total really booked, from each plan's capacity tab (Booked)"><span>Real hours booked</span>
+            <input type="checkbox" id="tracking-real-toggle" onchange="toggleTracking('real', this.checked)" checked class="accent-indigo-600 cursor-pointer"></label>
+          <label class="row indent" title="Hours booked against deliverables (Consumed)"><span>Hours on deliverables</span>
+            <input type="checkbox" id="tracking-activities-toggle" onchange="toggleTracking('activities', this.checked)" checked class="accent-indigo-600 cursor-pointer"></label>
+          <label class="row indent" title="What should have been booked by today"><span>Theoretical line</span>
+            <input type="checkbox" id="tracking-theory-toggle" onchange="toggleTracking('theory', this.checked)" checked class="accent-indigo-600 cursor-pointer"></label>
         </div>
       </div>
 
@@ -443,6 +481,10 @@
       unitsInitialised: false,
       selectedUnits: new Set(),
       ownUnitOnly: false,
+      showTracking: true,
+      trackingReal: true,
+      trackingActivities: true,
+      trackingTheory: true,
       collapsed: new Set()
     };
 
@@ -605,6 +647,9 @@
           ok: !!p.ok,
           error: p.error || '',
           stages: (p.stages || []).slice(),
+          capacity: (p.capacity || []).map(normalizeCapacityRow).filter(function (c) {
+            return c.unit !== '' && (isAllocation(c) || c.booked !== null);
+          }),
           yRows: (p.yRows || []).slice(),
           tracks: (p.tracks || []).slice(),
           gates: (p.gates || []).map(function (g) {
@@ -808,14 +853,17 @@
         var siblings = roots;
         var bucket = index;
         var node = null;
+        // Under a unit heading, everything below it is about that unit only.
+        var unitScope;
 
         levels.forEach(function (level, depth) {
           var name = levelValue(level, entry.task, entry.plan);
+          if (level === 'unit') unitScope = name;
           path.push(name);
           var key = path.join('\u0001');
           if (!bucket[key]) {
             node = {
-              level: level, name: name, key: key, depth: depth,
+              level: level, name: name, key: key, depth: depth, unitScope: unitScope,
               tasks: [], children: [], childIndex: {},
               tracks: {}, trackOrder: [], plans: []
             };
@@ -1265,6 +1313,321 @@
       return wrap;
     }
 
+    /* ================================================================
+     * Hours tracking - the same reckoning as the planner's bar.
+     *
+     * Per unit of each plan: the hours allocated in its capacity tab (else
+     * the effort its deliverables plan), what should have been booked by
+     * today, what was booked against deliverables (Consumed) and what was
+     * really booked (the capacity tab's Booked column). The functions from
+     * hoursDueBy to trackingStatus are copied from the planner unchanged;
+     * keep the two in step.
+     * ================================================================ */
+
+    var HOURS_PER_FTE_MONTH = HOURS_PER_FTE_YEAR / 12;
+    var TRACKING_TOLERANCE = 0.05;
+
+    /** A capacity row that allocates hours over a period (some only carry a booking). */
+    function isAllocation(c) {
+      return c.hours > 0 && c.months > 0 && isValidDate(c.from) && isValidDate(c.to);
+    }
+
+    /**
+     * Months covered by an inclusive period, each month counting for the share
+     * of its days inside it: a calendar year is exactly 12, so 1 FTE over it is
+     * 1580 h whatever the length of its months. Same rule as the sheet side.
+     */
+    function monthsBetween(from, to) {
+      if (!isValidDate(from) || !isValidDate(to) || to < from) return 0;
+      var total = 0;
+      var cursor = new Date(from.getFullYear(), from.getMonth(), 1);
+      while (cursor <= to) {
+        var monthEnd = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0);
+        var start = from > cursor ? from : cursor;
+        var end = to < monthEnd ? to : monthEnd;
+        total += spanDays(start, end) / monthEnd.getDate();
+        cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
+      }
+      return total;
+    }
+
+    /** A capacity row from a plan's payload, in hours. */
+    function normalizeCapacityRow(c) {
+      var from = parseDateValue(c.from);
+      var to = parseDateValue(c.to);
+      var dated = isValidDate(from) && isValidDate(to);
+      if (dated && to < from) { var swap = from; from = to; to = swap; }
+      var months = dated ? monthsBetween(from, to) : 0;
+      var hours = typeof c.hours === 'number' && isFinite(c.hours) ? c.hours : 0;
+      if (typeof c.hours !== 'number' && typeof c.fte === 'number' && c.fte > 0) {
+        hours = c.fte * HOURS_PER_FTE_MONTH * months;
+      }
+      var bookedOn = parseDateValue(c.bookedOn);
+      return {
+        unit: String(c.unit || '').trim(),
+        from: dated ? from : null,
+        to: dated ? to : null,
+        months: months,
+        hours: months > 0 && hours > 0 ? hours : 0,
+        booked: typeof c.booked === 'number' && isFinite(c.booked) && c.booked >= 0 ? c.booked : null,
+        bookedOn: isValidDate(bookedOn) ? bookedOn : null
+      };
+    }
+
+    /** Hours of an allocation due by the end of `date`, spread like the capacity view. */
+    function hoursDueBy(c, date) {
+      if (!isAllocation(c) || date < c.from) return 0;
+      if (date >= c.to) return c.hours;
+      return c.hours * monthsBetween(c.from, date) / c.months;
+    }
+
+    /** A deliverable's planned effort due by the end of `date`, spread over its days. */
+    function effortDueBy(t, date) {
+      if (!(t.mh > 0) || t.currency === 'EUR' || date < t.start) return 0;
+      if (date >= t.end) return t.mh;
+      return t.mh * spanDays(t.start, date) / spanDays(t.start, t.end);
+    }
+
+    /**
+     * Where a set of units stands on hours. `groups` holds one entry per unit
+     * (per unit and plan, in the portfolio): {label, allocations, tasks}.
+     *
+     * Real hours are compared only with the estimate of the units that have
+     * some, and at the date they were read: a figure taken on the 1st would
+     * otherwise look further behind every day until the next one.
+     */
+    function computeTracking(groups, now, opts) {
+      var out = {
+        reference: 0, allocated: 0, planned: 0, plannedOnAllocated: 0, due: 0, activities: 0,
+        real: 0, hasReal: false, realOn: null, realDates: {}, realReference: 0, realDue: 0,
+        groups: []
+      };
+      groups.forEach(function (g) {
+        var s = { label: g.label, allocated: 0, planned: 0, dueAlloc: 0, duePlanned: 0,
+                  activities: 0, real: null, realOn: null, from: null, to: null };
+        g.allocations.forEach(function (c) {
+          if (isAllocation(c)) {
+            s.allocated += c.hours;
+            s.dueAlloc += hoursDueBy(c, now);
+            if (!s.from || c.from < s.from) s.from = c.from;
+            if (!s.to || c.to > s.to) s.to = c.to;
+          }
+          if (typeof c.booked === 'number' && isFinite(c.booked)) {
+            s.real = (s.real || 0) + c.booked;
+            if (c.bookedOn && (!s.realOn || c.bookedOn > s.realOn)) s.realOn = c.bookedOn;
+          }
+        });
+        g.tasks.forEach(function (t) {
+          if (t.currency === 'EUR') return;
+          s.planned += t.mh || 0;
+          s.duePlanned += effortDueBy(t, now);
+          s.activities += t.consumed || 0;
+        });
+        s.byAllocation = s.allocated > 0;
+        s.reference = s.byAllocation ? s.allocated : s.planned;
+        s.due = s.byAllocation ? s.dueAlloc : s.duePlanned;
+        if (s.real !== null) {
+          var at = s.realOn || now;
+          s.realDue = s.byAllocation
+            ? g.allocations.reduce(function (n, c) { return n + hoursDueBy(c, at); }, 0)
+            : g.tasks.reduce(function (n, t) { return n + effortDueBy(t, at); }, 0);
+          out.hasReal = true;
+          out.real += s.real;
+          out.realReference += s.reference;
+          out.realDue += s.realDue;
+          out.realDates[s.realOn ? toISO(s.realOn) : 'today'] = true;
+          if (s.realOn && (!out.realOn || s.realOn > out.realOn)) out.realOn = s.realOn;
+        }
+        out.reference += s.reference;
+        out.allocated += s.allocated;
+        out.planned += s.planned;
+        if (s.byAllocation) out.plannedOnAllocated += s.planned;
+        out.due += s.due;
+        out.activities += s.activities;
+        out.groups.push(s);
+      });
+      out.realDatesDiffer = Object.keys(out.realDates).length > 1;
+      out.status = trackingStatus(out, opts);
+      return out;
+    }
+
+    function hoursText(value) {
+      return Math.round(value).toLocaleString() + ' h';
+    }
+
+    /**
+     * The verdict. Real hours lead when there are any - they are what the
+     * project is charged - and the deliverables' bookings stand in otherwise.
+     * Over the estimate is said outright; heading over is said once enough of
+     * the period has passed for the pace to mean something.
+     */
+    function trackingStatus(t, opts) {
+      // Judged on what is shown: a measure hidden from the bar does not
+      // decide its verdict either.
+      var options = opts || {};
+      var realShown = options.real !== false && t.hasReal && t.real > 0;
+      var activitiesShown = options.activities !== false && t.activities > 0;
+      var useReal = realShown;
+      var measure = useReal ? t.real : (activitiesShown ? t.activities : 0);
+      var reference = useReal ? t.realReference : t.reference;
+      var due = useReal ? t.realDue : t.due;
+      var basis = useReal ? 'real hours' : 'hours on deliverables';
+      var notes = [];
+      if (t.allocated > 0 && t.plannedOnAllocated > t.allocated + 0.5) {
+        notes.push('The deliverables plan ' + hoursText(t.plannedOnAllocated - t.allocated) + ' more than allocated');
+      }
+      if (useReal && t.realReference < t.reference - 0.5) {
+        notes.push('Judged on the units with real hours booked (' + hoursText(t.realReference) + ' of the estimate)');
+      }
+      if (realShown && activitiesShown) {
+        var gap = t.real - t.activities;
+        var slack = Math.max(8, 0.05 * Math.max(t.real, t.activities));
+        if (gap > slack) notes.push(hoursText(gap) + ' booked but not put against a deliverable');
+        else if (-gap > slack) notes.push('Deliverables show ' + hoursText(-gap) + ' more than the hours booked');
+      }
+      var verdict = function (level, text, short, projected) {
+        return { level: level, text: text, short: short, basis: basis, measure: measure, reference: reference,
+                 due: due, projected: projected === undefined ? null : projected, notes: notes };
+      };
+      if (!(measure > 0)) return verdict('none', 'Nothing booked yet', 'nothing booked');
+      if (!(reference > 0)) return verdict('none', 'No estimate to compare with', 'no estimate');
+      if (measure > reference + 0.5) {
+        return verdict('over', 'Over the estimate by ' + hoursText(measure - reference),
+          '+' + hoursText(measure - reference) + ' over');
+      }
+      var projected = due >= 0.1 * reference ? measure * reference / due : null;
+      if (projected !== null && projected > reference * (1 + TRACKING_TOLERANCE)) {
+        return verdict('heading', 'At this pace ≈ ' + hoursText(projected) + ' by the end (+' +
+          hoursText(projected - reference) + ')', '≈ +' + hoursText(projected - reference) + ' at this pace', projected);
+      }
+      if (due > 0 && measure < due * (1 - 3 * TRACKING_TOLERANCE)) {
+        return verdict('under', hoursText(due - measure) + ' below the theoretical',
+          hoursText(due - measure) + ' below', projected);
+      }
+      return verdict('ok', 'Within the estimate', 'on track', projected);
+    }
+
+    /** Headings that get a tracking bar: a stage splits a plan, so it gets none. */
+    var TRACKED_LEVELS = { subject: true, person: true, unit: true };
+
+    /**
+     * The units of these plans that the tracking looks at: those the unit
+     * filter keeps, only the person's own with "own unit" on, and only
+     * `onlyUnit` under a unit heading. With every unit ticked, a unit that
+     * has capacity rows but no deliverable yet still counts.
+     */
+    function trackingGroupsOf(plans, onlyUnit) {
+      var everyUnit = state.units.every(function (u) { return state.selectedUnits.has(u); });
+      var groups = [];
+      plans.forEach(function (plan) {
+        if (!plan.ok || plan.duplicateOf) return;
+        var byUnit = {};
+        var order = [];
+        var slot = function (unit) {
+          if (!byUnit[unit]) {
+            byUnit[unit] = { label: plan.person + ' · ' + plan.subject + ' · ' + unit, allocations: [], tasks: [] };
+            order.push(unit);
+          }
+          return byUnit[unit];
+        };
+        var keep = function (unit, fromCapacity) {
+          if (onlyUnit !== undefined && looseKey(unit) !== looseKey(onlyUnit)) return false;
+          if (state.ownUnitOnly && plan.unit && looseKey(unit) !== looseKey(plan.unit)) return false;
+          if (fromCapacity) return everyUnit || state.selectedUnits.has(unit);
+          return !state.units.length || state.selectedUnits.has(unit);
+        };
+        (plan.capacity || []).forEach(function (c) { if (keep(c.unit, true)) slot(c.unit).allocations.push(c); });
+        plan.tasks.forEach(function (t) { if (keep(t.unit, false)) slot(t.unit).tasks.push(t); });
+        order.forEach(function (u) { groups.push(byUnit[u]); });
+      });
+      return groups;
+    }
+
+    function trackingFor(plans, onlyUnit) {
+      return computeTracking(trackingGroupsOf(plans, onlyUnit), today(),
+        { real: state.trackingReal, activities: state.trackingActivities });
+    }
+
+    function shortDate(d) {
+      return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    }
+
+    /** Everything behind a badge, for its tooltip. */
+    function trackingTooltip(t, showReal, showActivities, showTheory) {
+      var lines = [];
+      if (showReal) lines.push('Real booked: ' + hoursText(t.real) + (t.realOn ? ' (on ' + toISO(t.realOn) + ')' : ''));
+      if (showActivities) lines.push('On deliverables: ' + hoursText(t.activities));
+      if (showTheory) lines.push('Theoretical today: ' + hoursText(t.due));
+      if (t.reference > 0) lines.push((t.allocated > 0 ? 'Allocated' : 'Planned') +
+        (t.allocated > 0 && t.allocated < t.reference ? ' + planned where nothing is allocated' : '') + ': ' + hoursText(t.reference));
+      lines.push('→ ' + t.status.text);
+      t.status.notes.forEach(function (n) { lines.push('· ' + n); });
+      var detail = t.groups.filter(function (g) { return g.reference > 0 || g.activities > 0 || g.real !== null; });
+      if (detail.length > 1) {
+        lines.push('');
+        detail.forEach(function (g) {
+          lines.push(g.label + ': ' + (g.byAllocation ? hoursText(g.allocated) + ' allocated' : hoursText(g.planned) + ' planned') +
+            (g.real !== null ? ', real ' + hoursText(g.real) : '') + (g.activities > 0 ? ', deliverables ' + hoursText(g.activities) : ''));
+        });
+      }
+      return lines.join('\n');
+    }
+
+    /**
+     * A compact version of the planner's bar: real hours on the upper lane,
+     * hours on deliverables on the lower one, the estimate as the end of the
+     * track, the theoretical figure as a line, past the estimate in red.
+     * Empty when there is nothing booked to show.
+     */
+    function trackingBadgeHtml(t) {
+      var showReal = state.trackingReal && t.hasReal && t.real > 0;
+      var showActivities = state.trackingActivities && t.activities > 0;
+      if (!showReal && !showActivities) return '';
+      var showTheory = state.trackingTheory && t.reference > 0 && t.due > 0;
+      var max = Math.max(t.reference, showReal ? t.real : 0, showActivities ? t.activities : 0, showTheory ? t.due : 0);
+      if (!(max > 0)) return '';
+      var pct = function (v) { return Math.max(0, Math.min(100, (v / max) * 100)); };
+      var refPct = t.reference > 0 ? pct(t.reference) : 100;
+      var lane = function (cls, value) {
+        var within = t.reference > 0 ? Math.min(value, t.reference) : value;
+        return '<span class="nt-lane ' + cls + '">' +
+          '<span class="nt-fill" style="width:' + pct(within).toFixed(2) + '%"></span>' +
+          (value > within ? '<span class="nt-fill nt-beyond" style="left:' + pct(within).toFixed(2) + '%;width:' +
+            (pct(value) - pct(within)).toFixed(2) + '%"></span>' : '') +
+        '</span>';
+      };
+      var measure = showReal ? t.real : t.activities;
+      return '<span class="node-track" title="' + escapeHtml(trackingTooltip(t, showReal, showActivities, showTheory)) + '">' +
+        '<span class="nt-bar">' +
+          (refPct < 100 ? '<span class="nt-overzone" style="left:' + refPct.toFixed(2) + '%"></span>' : '') +
+          (showReal ? lane('nt-real', t.real) : '') +
+          (showActivities ? lane('nt-activities' + (showReal ? '' : ' nt-only'), t.activities) : '') +
+          (showTheory ? '<span class="nt-theory" style="left:' + pct(t.due).toFixed(2) + '%"></span>' : '') +
+          (refPct < 100 ? '<span class="nt-refmark" style="left:' + refPct.toFixed(2) + '%"></span>' : '') +
+        '</span>' +
+        '<span class="nt-text">' + hoursText(measure) + (t.reference > 0 ? ' / ' + hoursText(t.reference) : '') + '</span>' +
+        '<span class="ts-status ts-st-' + t.status.level + '">' + escapeHtml(t.status.short) + '</span>' +
+      '</span>';
+    }
+
+    var TRACKING_PREFS = {
+      show: { key: 'showTracking', storage: 'tracking_show', input: 'tracking-toggle' },
+      real: { key: 'trackingReal', storage: 'tracking_real', input: 'tracking-real-toggle' },
+      activities: { key: 'trackingActivities', storage: 'tracking_activities', input: 'tracking-activities-toggle' },
+      theory: { key: 'trackingTheory', storage: 'tracking_theory', input: 'tracking-theory-toggle' }
+    };
+
+    function toggleTracking(which, on) {
+      var pref = TRACKING_PREFS[which];
+      if (!pref) return;
+      state[pref.key] = !!on;
+      storageSet(pref.storage, state[pref.key] ? '1' : '0');
+      var input = $(pref.input);
+      if (input) input.checked = state[pref.key];
+      renderRows();
+      renderSummaryTiles();
+    }
+
     /**
      * One heading. The level decides how it looks; the three levels of styling
      * cycle, so a four-level tree still reads as a tree.
@@ -1285,9 +1648,12 @@
       if (style === 'subject') { inner.style.background = tint.soft; inner.style.color = tint.bar; }
 
       var metrics = state.showMetrics ? metricsLabel(node.tasks) : '';
+      var badge = state.showTracking && TRACKED_LEVELS[node.level]
+        ? trackingBadgeHtml(trackingFor(node.plans, node.unitScope))
+        : '';
       inner.innerHTML = '<span class="caret">▼</span>' +
         '<span class="node-title">' + escapeHtml(node.name) + '</span>' +
-        (metrics ? '<span class="node-metrics">' + escapeHtml(metrics) + '</span>' : '');
+        (metrics ? '<span class="node-metrics">' + escapeHtml(metrics) + '</span>' : '') + badge;
       inner.title = levelTitle(node.level) + ': ' + node.name;
       row.appendChild(inner);
       row.onclick = function () { toggleNode(node.key); };
@@ -1507,13 +1873,19 @@
       ];
       if (totals.eur > 0) tiles.splice(4, 0, ['Budget', 'EUR ' + formatNumber(totals.eur), '']);
 
+      var hours = state.showTracking
+        ? trackingBadgeHtml(trackingFor(state.plans.filter(function (p) { return shownPlans[p.id]; })))
+        : '';
       el.innerHTML = tiles.map(function (t) {
         return '<span class="flex items-baseline gap-1.5">' +
           '<span class="text-[10px] font-black uppercase tracking-wider text-slate-500">' + escapeHtml(t[0]) + '</span>' +
           '<span class="font-black text-slate-900">' + escapeHtml(String(t[1])) + '</span>' +
           (t[2] ? '<span class="text-[10px] text-slate-400">' + escapeHtml(t[2]) + '</span>' : '') +
         '</span>';
-      }).join('');
+      }).join('') + (hours
+        ? '<span class="flex items-center gap-1.5" id="hours-tile">' +
+            '<span class="text-[10px] font-black uppercase tracking-wider text-slate-500">Hours</span>' + hours + '</span>'
+        : '');
     }
 
     /* ================================================================
@@ -1992,6 +2364,7 @@
     window.toggleMetrics = toggleMetrics;
     window.toggleLineLabels = toggleLineLabels;
     window.toggleOwnUnit = toggleOwnUnit;
+    window.toggleTracking = toggleTracking;
     window.toggleViewMenu = toggleViewMenu;
     window.setDensity = setDensity;
     window.setLabelMode = setLabelMode;
@@ -2017,6 +2390,11 @@
       state.showMetrics = storageGet('show_metrics', '1') === '1';
       state.showLineLabels = storageGet('show_line_labels', '1') === '1';
       state.ownUnitOnly = storageGet('own_unit_only', '0') === '1';
+      Object.keys(TRACKING_PREFS).forEach(function (which) {
+        var pref = TRACKING_PREFS[which];
+        state[pref.key] = storageGet(pref.storage, '1') === '1';
+        $(pref.input).checked = state[pref.key];
+      });
       state.activeConfig = storageGet('config', '');
       try {
         var saved = JSON.parse(storageGet('collapsed', '[]'));

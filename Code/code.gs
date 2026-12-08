@@ -615,7 +615,9 @@ function checkPlan_(ctx) {
         'They count as different units, in the filters and in the capacity check.');
     }
   });
-  var capacity = readCapacity_(ctx.ss);
+  var capRead = readCapacitySheet_(ctx.ss);
+  var capacity = capRead.rows.filter(function (c) { return c.hours > 0; });
+  var hoursText = function (h) { return Math.round(h).toLocaleString('en-US').replace(/,/g, ' ') + ' h'; };
   if (capacity.length) {
     var capUnits = {};
     capacity.forEach(function (c) { capUnits[c.unit] = true; });
@@ -627,12 +629,23 @@ function checkPlan_(ctx) {
       add('warn', 'no-capacity', 'Work in units with no capacity declared: ' + Object.keys(uncovered).join(', '),
         'These units are not checked for overload. Check the spelling against the capacity tab.');
     }
-    capacity.forEach(function (c) {
-      if (c.fte > 50) {
-        add('warn', 'capacity-hours', 'Capacity of ' + c.fte + ' FTE for ' + c.unit,
-          'Typed in hours? 1 FTE is one person full time.');
+    // Under 50 is read as people. Up to 10 that is surely what was meant;
+    // from 10 to 49 it may well be hours typed without a unit.
+    var asFte = capacity.filter(function (c) { return c.givenAs === 'fte'; });
+    asFte.forEach(function (c) {
+      if (c.value >= 10) {
+        add('warn', 'capacity-fte-large', 'Capacity of ' + c.value + ' for ' + c.unit + ' read as ' + c.value + ' FTE',
+          'That is ' + hoursText(c.hours) + ' over ' + c.from + ' → ' + c.to + ' (capacity tab, row ' + c.rowNum + '). ' +
+          'A figure under 50 is a number of people; from 50 up, a number of hours. If you meant ' + c.value +
+          ' hours, write “' + c.value + ' h”.');
       }
     });
+    if (asFte.length) {
+      add('info', 'capacity-fte', asFte.length + ' capacity row(s) given in FTE, turned into hours',
+        asFte.map(function (c) {
+          return c.unit + ': ' + c.value + ' FTE × ' + (Math.round(c.months * 10) / 10) + ' months = ' + hoursText(c.hours);
+        }).join(' · ') + '. 1 FTE for a year is ' + HOURS_PER_FTE_YEAR + ' h. Figures from 50 up are read as hours.');
+    }
     capacity.forEach(function (a, i) {
       capacity.forEach(function (b, j) {
         if (j <= i || a.unit !== b.unit) return;
@@ -640,10 +653,23 @@ function checkPlan_(ctx) {
         var to = a.to < b.to ? a.to : b.to;
         if (from <= to) {
           add('info', 'capacity-overlap', 'Two capacity rows for ' + a.unit + ' overlap from ' + from + ' to ' + to,
-            'They add up: ' + a.fte + ' + ' + b.fte + ' = ' + (a.fte + b.fte) + ' FTE over that period.');
+            'They add up: ' + hoursText(a.hours) + ' and ' + hoursText(b.hours) +
+            ' are both available over that period (rows ' + a.rowNum + ' and ' + b.rowNum + ').');
         }
       });
     });
+  }
+  if (capRead.problems.length) {
+    add('warn', 'capacity-unreadable', capRead.problems.length + ' thing(s) in the capacity tab the planner cannot read',
+      capRead.problems.map(function (p) { return 'row ' + p.rowNum + ': ' + p.what; }).join(' · ') +
+      '. Those figures are left out of the capacity view and of the hours tracking.');
+  }
+  var todayIso = formatDateISO(atMidnight_(new Date()));
+  var futureBooking = capRead.rows.filter(function (c) { return c.bookedOn && c.bookedOn > todayIso; });
+  if (futureBooking.length) {
+    add('info', 'booked-in-future', 'Hours booked on a date still to come',
+      futureBooking.map(function (c) { return c.unit + ' (row ' + c.rowNum + '): ' + c.bookedOn; }).join(' · ') +
+      '. “Booked on” is the date the booked figure was read from the timesheet.');
   }
 
   // ---- amounts and currency ----
@@ -951,31 +977,390 @@ function saveTrackOrder(entries, sheetIdOrUrl) {
 /* Capacity                                                            */
 /* ------------------------------------------------------------------ */
 
+/** The planner's fixed convention: one FTE works 1580 hours a year. */
+var HOURS_PER_FTE_YEAR = 1580;
+var HOURS_PER_FTE_MONTH = HOURS_PER_FTE_YEAR / 12;
+
 /**
- * Reads the optional `capacity` tab: how many people a unit actually has,
- * as intervals rather than a month grid, so a ramp-up needs one row and not
- * twelve. Row 1 is a header; A = unit, B = from, C = to, D = FTE.
- *
- * Intervals for one unit are additive, which is how a baseline team plus a
- * temporary reinforcement is expressed.
+ * A capacity figure below this is a number of people (FTE); from it up, a
+ * number of hours. Nobody allocates 30 hours to a unit for a whole plan, and
+ * no unit brings 60 people to one. Text settles a doubtful case either way:
+ * "40 h" is forty hours, "60 FTE" sixty people.
  */
-function readCapacity_(ss) {
+var CAPACITY_FTE_BELOW = 50;
+
+/** Header the planner writes when it has to create the tab. */
+var CAPACITY_HEADER = ['Unit', 'From', 'To', 'Hours', 'Booked', 'Booked on'];
+
+var CAPACITY_FIELDS = ['unit', 'from', 'to', 'hours', 'booked', 'bookedOn'];
+
+/**
+ * Where the first version kept each column. Booked and Booked on have none:
+ * an older tab keeps a note to the right of its four columns, and reading that
+ * note as hours - or writing hours over it - is what must not happen. They are
+ * read only under a header made for them.
+ */
+var CAPACITY_DEFAULT_COLS = { unit: 0, from: 1, to: 2, hours: 3 };
+
+var CAPACITY_LABELS = {
+  unit: 'Unit', from: 'From', to: 'To', hours: 'Hours', booked: 'Booked', bookedOn: 'Booked on'
+};
+
+var CAPACITY_ALIASES = {
+  unit: ['unit', 'unite', 'unité', 'dept', 'department', 'departement', 'département', 'service',
+         'equipe', 'équipe', 'team', 'person', 'personne'],
+  from: ['from', 'start', 'debut', 'début', 'date debut', 'date début', 'date de debut', 'date de début', 'du', 'de'],
+  to: ['to', 'end', 'fin', 'date fin', 'date de fin', 'au', 'jusqu\'au', 'until'],
+  hours: ['hours', 'heures', 'h', 'allocated', 'allocated hours', 'allocation', 'alloue', 'alloué',
+          'allouees', 'allouées', 'heures allouees', 'heures allouées', 'budget', 'capacity',
+          'capacite', 'capacité', 'fte', 'etp', 'hours or fte', 'heures ou etp'],
+  booked: ['booked', 'booked hours', 'real', 'real hours', 'actual hours', 'reel', 'réel',
+           'heures reelles', 'heures réelles', 'pointe', 'pointé', 'pointees', 'pointées',
+           'heures pointees', 'heures pointées', 'pointage'],
+  bookedOn: ['booked on', 'as of', 'on', 'updated', 'updated on', 'date', 'pointe le', 'pointé le',
+             'mis a jour', 'mis à jour', 'mise a jour', 'mise à jour', 'date pointage', 'date du pointage']
+};
+
+/**
+ * Where each capacity field lives, decided the way the plan's columns are:
+ * the first recognised header wins, a position is used only for the four
+ * original columns and only when nothing recognised sits there.
+ */
+function describeCapacityColumns_(sheet) {
+  var header = readBlock_(sheet, 1, 1, 1, sheet.getMaxColumns())[0] || [];
+  var cols = {};
+  var claimed = {};
+  header.forEach(function (cell, idx) {
+    var label = normalizeLabel_(cell);
+    if (label === '') return;
+    for (var key in CAPACITY_ALIASES) {
+      if (!CAPACITY_ALIASES.hasOwnProperty(key)) continue;
+      if (CAPACITY_ALIASES[key].indexOf(label) === -1) continue;
+      claimed[idx] = true;
+      if (cols[key] === undefined) cols[key] = idx;
+      return;
+    }
+  });
+  CAPACITY_FIELDS.forEach(function (key) {
+    if (cols[key] !== undefined) return;
+    var at = CAPACITY_DEFAULT_COLS[key];
+    cols[key] = (at === undefined || claimed[at]) ? -1 : at;
+  });
+  return cols;
+}
+
+/**
+ * Months covered by an inclusive period, each month counting for the share
+ * of its days that falls inside: a calendar year is exactly 12, so 1 FTE over
+ * it is 1580 hours whatever the length of its months.
+ */
+function monthsCovered_(from, to) {
+  if (!from || !to || to.getTime() < from.getTime()) return 0;
+  var total = 0;
+  var cursor = new Date(from.getFullYear(), from.getMonth(), 1);
+  while (cursor.getTime() <= to.getTime()) {
+    var monthEnd = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0);
+    var start = from.getTime() > cursor.getTime() ? from : cursor;
+    var end = to.getTime() < monthEnd.getTime() ? to : monthEnd;
+    var days = Math.round((Date.UTC(end.getFullYear(), end.getMonth(), end.getDate()) -
+      Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) / MS_PER_DAY) + 1;
+    total += days / monthEnd.getDate();
+    cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
+  }
+  return total;
+}
+
+/**
+ * Reads a capacity figure: {value, givenAs} with givenAs 'fte' or 'hours', or
+ * null for an empty cell, or {error} for something that is not a figure.
+ */
+function parseCapacityAmount_(raw) {
+  if (isBlankOrNA_(raw)) return null;
+  if (raw instanceof Date) return { error: 'a date, not a number' };
+  var givenAs = '';
+  if (typeof raw === 'string') {
+    var text = raw.replace(/^\s+|\s+$/g, '').toLowerCase();
+    if (/(fte|etp)$/.test(text)) givenAs = 'fte';
+    else if (/(\d|\s)(h|hr|hrs|hours?|heures?)$/.test(text)) givenAs = 'hours';
+    if (!/\d/.test(text)) return { error: '“' + raw + '” is not a number' };
+  }
+  var value = toNumber_(raw);
+  if (!(value > 0)) return { error: 'not a positive number' };
+  if (!givenAs) givenAs = value < CAPACITY_FTE_BELOW ? 'fte' : 'hours';
+  return { value: value, givenAs: givenAs };
+}
+
+/**
+ * Reads the optional `capacity` tab: the hours allocated to each unit over a
+ * period, and optionally the hours really booked so far.
+ *
+ * One row per allocation: Unit, From, To, Hours. A figure under 50 is a
+ * number of FTE and is turned into hours over the period (1 FTE for a year is
+ * 1580 h), which is how a tab written for the first version keeps working.
+ * Rows for one unit add up, so a reinforcement is one more row. Booked holds
+ * the hours really booked, from the timesheet, and Booked on the date of that
+ * figure; both are optional, and a row may carry a booking with no allocation.
+ *
+ * Returns {sheet, cols, rows, problems}; `problems` lists what could not be
+ * read, by capacity row, for the data check.
+ */
+function readCapacitySheet_(ss) {
   var sheet = findSheet_(ss, SHEET_NAMES.CAPACITY);
-  if (!sheet || sheet.getLastRow() < 2) return [];
-  var values = readBlock_(sheet, 2, 1, sheet.getLastRow() - 1, 4);
-  var out = [];
-  values.forEach(function (row) {
-    var unit = cleanString_(row[0]);
-    var from = parseDateVal(row[1]);
-    var to = parseDateVal(row[2]);
-    var fte = toNumber_(row[3]);
-    if (unit === '' || !from || !to || !(fte > 0)) return;
-    if (to.getTime() < from.getTime()) {
+  var out = { sheet: sheet, cols: null, rows: [], problems: [] };
+  if (!sheet) return out;
+  var cols = describeCapacityColumns_(sheet);
+  out.cols = cols;
+  if (sheet.getLastRow() < 2) return out;
+  var values = readBlock_(sheet, 2, 1, sheet.getLastRow() - 1, sheet.getMaxColumns());
+
+  values.forEach(function (row, i) {
+    var rowNum = i + 2;
+    var cell = function (key) { return pick_(row, cols[key]); };
+    var raw = {};
+    var anything = false;
+    CAPACITY_FIELDS.forEach(function (key) {
+      raw[key] = cell(key);
+      if (!isBlankOrNA_(raw[key])) anything = true;
+    });
+    if (!anything) return;
+
+    var problem = function (what) { out.problems.push({ rowNum: rowNum, what: what }); };
+    var unit = cleanString_(raw.unit);
+    if (unit === '') {
+      problem('no unit');
+      return;
+    }
+
+    var amount = parseCapacityAmount_(raw.hours);
+    if (amount && amount.error) {
+      problem('Hours: ' + amount.error);
+      amount = null;
+    }
+    var from = parseDateVal(raw.from);
+    var to = parseDateVal(raw.to);
+    var badDate = false;
+    if (!isBlankOrNA_(raw.from) && !from) { problem('From is not a date'); badDate = true; }
+    if (!isBlankOrNA_(raw.to) && !to) { problem('To is not a date'); badDate = true; }
+    if (from && to && to.getTime() < from.getTime()) {
       var swap = from; from = to; to = swap;
     }
-    out.push({ unit: unit, from: formatDateISO(from), to: formatDateISO(to), fte: fte });
+    var months = (from && to) ? monthsCovered_(from, to) : 0;
+    if (amount && !months) {
+      if (!badDate) problem('an allocation needs both From and To');
+      amount = null;
+    }
+
+    var booked = null;
+    if (!isBlankOrNA_(raw.booked)) {
+      var bookedText = String(raw.booked);
+      if (raw.booked instanceof Date || !/\d/.test(bookedText) || toNumber_(raw.booked) < 0) {
+        problem('Booked: “' + cleanString_(raw.booked) + '” is not a number of hours');
+      } else {
+        booked = toNumber_(raw.booked);
+      }
+    }
+    var bookedOn = '';
+    if (!isBlankOrNA_(raw.bookedOn)) {
+      var on = parseDateVal(raw.bookedOn);
+      if (on) bookedOn = formatDateISO(on);
+      else problem('Booked on is not a date');
+    }
+    if (!amount && booked === null) return;
+
+    var hours = 0;
+    if (amount) {
+      hours = amount.givenAs === 'fte' ? amount.value * HOURS_PER_FTE_MONTH * months : amount.value;
+    }
+    out.rows.push({
+      rowNum: rowNum,
+      unit: unit,
+      from: from ? formatDateISO(from) : '',
+      to: to ? formatDateISO(to) : '',
+      value: amount ? amount.value : 0,
+      givenAs: amount ? amount.givenAs : '',
+      hours: Math.round(hours * 100) / 100,
+      months: Math.round(months * 1000) / 1000,
+      // The average headcount over the period, for anything still thinking in FTE.
+      fte: months ? Math.round((hours / months / HOURS_PER_FTE_MONTH) * 10000) / 10000 : 0,
+      booked: booked,
+      bookedOn: bookedOn
+    });
   });
   return out;
+}
+
+function readCapacity_(ss) {
+  return readCapacitySheet_(ss).rows;
+}
+
+/**
+ * Writes what the planner's hours dialog changed in the capacity tab: an
+ * allocation, the hours really booked, the date of that figure. Each entry is
+ * {rowNum, expect: {unit, from, to}, unit?, from?, to?, hours?, booked?, bookedOn?};
+ * only the fields it carries are written, an empty string clears a cell, and
+ * rowNum 0 adds a row. A row that no longer holds what the dialog showed -
+ * rows inserted or sorted in the sheet since - is found again by its unit and
+ * period, and refused if that fails rather than written over another line.
+ * The tab, and the Booked / Booked on columns, are created when missing.
+ */
+function saveCapacityRows(entries, sheetIdOrUrl) {
+  var ss = getSpreadsheet(sheetIdOrUrl);
+  var list = entries || [];
+  if (!list.length) return { success: true, written: 0, kept: [], added: 0 };
+
+  var sheet = findSheet_(ss, SHEET_NAMES.CAPACITY);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_NAMES.CAPACITY);
+    if (sheet.getMaxColumns() < CAPACITY_HEADER.length) {
+      sheet.insertColumnsAfter(sheet.getMaxColumns(), CAPACITY_HEADER.length - sheet.getMaxColumns());
+    }
+    sheet.getRange(1, 1, 1, CAPACITY_HEADER.length).setValues([CAPACITY_HEADER]);
+  }
+  var cols = describeCapacityColumns_(sheet);
+  ['unit', 'from', 'to', 'hours'].forEach(function (key) {
+    if (cols[key] < 0) {
+      throw new Error('The capacity tab has no ' + CAPACITY_LABELS[key] + ' column the planner can recognise. ' +
+        'Head its columns Unit, From, To, Hours.');
+    }
+  });
+
+  // Validate everything before writing anything.
+  var prepared = list.map(function (entry) {
+    var values = {};
+    if (entry.unit !== undefined) {
+      values.unit = cleanString_(entry.unit);
+      if (values.unit === '') throw new Error('A capacity row needs a unit.');
+    }
+    ['from', 'to', 'bookedOn'].forEach(function (key) {
+      if (entry[key] === undefined) return;
+      if (isBlankOrNA_(entry[key])) { values[key] = ''; return; }
+      var date = parseDateVal(entry[key]);
+      if (!date) throw new Error(CAPACITY_LABELS[key] + ': “' + entry[key] + '” is not a date.');
+      values[key] = date;
+    });
+    if (entry.hours !== undefined) {
+      if (isBlankOrNA_(entry.hours)) {
+        values.hours = '';
+      } else {
+        var amount = parseCapacityAmount_(entry.hours);
+        if (!amount || amount.error) throw new Error('Hours: “' + entry.hours + '” is not a positive figure.');
+        // A bare number is written as a number; "40 h" or "2 FTE" as typed,
+        // since the unit is what makes it mean what the person meant.
+        values.hours = /^[\s\d.,]+$/.test(String(entry.hours)) ? amount.value : cleanString_(entry.hours);
+      }
+    }
+    if (entry.booked !== undefined) {
+      if (isBlankOrNA_(entry.booked)) {
+        values.booked = '';
+      } else {
+        var booked = toNumber_(entry.booked);
+        if (!/\d/.test(String(entry.booked)) || booked < 0) {
+          throw new Error('Booked: “' + entry.booked + '” is not a number of hours.');
+        }
+        values.booked = booked;
+      }
+    }
+    var isNew = !(toNumber_(entry.rowNum) >= 2);
+    if (isNew) {
+      if (!values.unit) throw new Error('A new capacity row needs a unit.');
+      if (values.hours !== undefined && values.hours !== '' && (!values.from || !values.to)) {
+        throw new Error('An allocation needs a From and a To date: the hours are spread over that period.');
+      }
+    }
+    return { entry: entry, values: values, isNew: isNew };
+  });
+
+  // Booked and Booked on get a column of their own when first needed: the
+  // first one right of the others that is empty from top to bottom.
+  var freshCols = {};
+  ['booked', 'bookedOn'].forEach(function (key) {
+    if (cols[key] >= 0) return;
+    var needed = prepared.some(function (p) { return p.values[key] !== undefined; });
+    if (!needed) return;
+    var at = freeColumnRightOf_(sheet, cols);
+    if (at >= sheet.getMaxColumns()) sheet.insertColumnsAfter(sheet.getMaxColumns(), at - sheet.getMaxColumns() + 1);
+    sheet.getRange(1, at + 1).setValue(CAPACITY_LABELS[key]);
+    cols[key] = at;
+    freshCols[key] = true;
+  });
+
+  var lastRow = Math.max(sheet.getLastRow(), 1);
+  var grid = lastRow >= 2 ? readBlock_(sheet, 2, 1, lastRow - 1, sheet.getMaxColumns()) : [];
+  // The period as the reader reports it: a row typed backwards is swapped.
+  var describe = function (row) {
+    var from = parseDateVal(pick_(row, cols.from));
+    var to = parseDateVal(pick_(row, cols.to));
+    if (from && to && to.getTime() < from.getTime()) { var swap = from; from = to; to = swap; }
+    return { unit: cleanString_(pick_(row, cols.unit)), from: formatDateISO(from), to: formatDateISO(to) };
+  };
+  var same = function (a, b) {
+    return a.unit === cleanString_(b.unit) && a.from === cleanString_(b.from) && a.to === cleanString_(b.to);
+  };
+  var locate = function (entry) {
+    var expect = entry.expect || {};
+    var at = Math.round(toNumber_(entry.rowNum));
+    if (at >= 2 && at - 2 < grid.length && same(describe(grid[at - 2]), expect)) return at;
+    var found = [];
+    grid.forEach(function (row, i) { if (same(describe(row), expect)) found.push(i + 2); });
+    if (found.length === 1) return found[0];
+    throw new Error(ROW_LOST_MARKER + 'The capacity row “' + (expect.unit || '?') + ' ' + (expect.from || '') +
+      ' → ' + (expect.to || '') + '” is no longer where it was in the sheet. Reload and try again.');
+  };
+
+  var cells = [];
+  var nextRow = lastRow + 1;
+  var added = 0;
+  prepared.forEach(function (p) {
+    var row = p.isNew ? nextRow++ : locate(p.entry);
+    if (p.isNew) added++;
+    CAPACITY_FIELDS.forEach(function (key) {
+      if (p.values[key] === undefined || !(cols[key] >= 0)) return;
+      cells.push({ row: row, col: cols[key] + 1, value: p.values[key], field: key, isNew: p.isNew });
+    });
+  });
+  if (nextRow - 1 > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), nextRow - 1 - sheet.getMaxRows());
+
+  var result = writeCells_(sheet, cells);
+  // A date lands in a cell nobody formatted only on a new row or in a column
+  // the planner just created; anywhere else the sheet's own format stays.
+  cells.forEach(function (c) {
+    if (c.value instanceof Date && (c.isNew || freshCols[c.field])) {
+      sheet.getRange(c.row, c.col).setNumberFormat('yyyy-mm-dd');
+    }
+  });
+  SpreadsheetApp.flush();
+  return {
+    success: true,
+    written: result.written,
+    kept: result.kept.map(function (c) { return { rowNum: c.row, field: c.field }; }),
+    added: added
+  };
+}
+
+/**
+ * The first column right of the known ones that holds nothing at all, header
+ * included, and is not part of a merged block - so a note written beside the
+ * table is never written over. May be one past the sheet's last column.
+ */
+function freeColumnRightOf_(sheet, cols) {
+  var rightmost = -1;
+  Object.keys(cols).forEach(function (key) { if (cols[key] > rightmost) rightmost = cols[key]; });
+  var maxCols = sheet.getMaxColumns();
+  var lastRow = Math.max(sheet.getLastRow(), 1);
+  var grid = readBlock_(sheet, 1, 1, lastRow, maxCols);
+  var merged = {};
+  var range = sheet.getRange(1, 1, lastRow, maxCols);
+  if (range && typeof range.getMergedRanges === 'function') {
+    range.getMergedRanges().forEach(function (m) {
+      for (var c = m.getColumn(); c < m.getColumn() + m.getNumColumns(); c++) merged[c - 1] = true;
+    });
+  }
+  for (var c = rightmost + 1; c < maxCols; c++) {
+    if (merged[c]) continue;
+    var empty = grid.every(function (row) { return row[c] === '' || row[c] === null || row[c] === undefined; });
+    if (empty) return c;
+  }
+  return maxCols;
 }
 
 /* ------------------------------------------------------------------ */
@@ -2026,7 +2411,8 @@ function getPortfolioData(plansOverride) {
       stages: [],
       units: [],
       yRows: [],
-      tracks: []
+      tracks: [],
+      capacity: []
     };
     try {
       var data = getPlannerData(record.url);
@@ -2038,6 +2424,7 @@ function getPortfolioData(plansOverride) {
       record.units = data.units;
       record.yRows = data.yRows;
       record.tracks = data.tracks;
+      record.capacity = data.capacity;
       record.skippedRows = data.skippedRows;
     } catch (err) {
       record.error = (err && err.message) ? err.message : String(err);

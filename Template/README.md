@@ -27,7 +27,7 @@ The tool matches tab names in lowercase and finds them under no other spelling.
 | `gates-hc` | yes, row 1 | Same shape. Purple dashed line, H/C badge. |
 | `mg-hc` | yes, row 1 | Same shape. Orange dotted line, H/C badge. |
 | `tracks` | written by the tool | **Optional.** `A` = line id, `B` = label, `C` = order, `D` = stage. |
-| `capacity` | yes, row 1 | **Optional.** `A` = unit, `B` = from, `C` = to, `D` = FTE. |
+| `capacity` | yes, row 1 | **Optional.** `A` = unit, `B` = from, `C` = to, `D` = hours (under 50: FTE), `E` = booked, `F` = booked on. |
 | `baseline` | written by the tool | **Optional.** Filled in by “Capture baseline”. Matched by Ref. |
 
 `stages` is the one tab with no header: row 1 is already data. A stage with no deliverable
@@ -109,8 +109,14 @@ spreadsheet — the planner does not read it:
 - red — the end date precedes the start date
 - green — monetary item
 
-The `README` tab also carries a live cross-check block (totals, FTE-years, horizon)
-recomputed from `plan` with formulas, so you can confirm the numbers the planner displays.
+The `README` tab also carries a live cross-check block (totals, FTE-years, horizon, hours
+booked) recomputed with formulas, so you can confirm the numbers the planner displays.
+
+The `capacity` sample allocates hours phase by phase, with one row in FTE (Software's
+second, `1`). Every unit is comfortable except Software in summer 2026, deliberately
+short, so the Capacity view shows four months over. Its `Booked` figures, read on
+30 Nov 2026, give the tracking bar something to say: Electronics just over its
+allocation, Software heading over at its pace, Systems well under, the rest on track.
 
 ## The optional tabs
 
@@ -124,10 +130,26 @@ A row listed here but used by nobody is simply not drawn. Delete the tab and the
 plan — a row the tab says nothing about keeps its place in that order, so a half-filled
 tab moves exactly the rows it names and nothing else.
 
-**`capacity`** declares how many people each unit actually has, as periods rather
-than a month grid — a ramp-up is one row, not twelve. Rows for the same unit **add
-up**, so a baseline team plus a contractor is two rows. The planner compares this
-with the effort the plan demands and flags the months where a unit is short.
+**`capacity`** declares the hours allocated to each unit, as periods rather than a
+month grid — a ramp-up is one row, not twelve. `Hours` is the number of hours for
+the whole period, `From` to `To`. **A figure under 50 is read as FTE** and turned into
+hours over the period: 1 FTE is 1580 h a year, so `1` from October to July (ten months)
+is 1317 h — which is how a tab written for the first version, in FTE, keeps working.
+Write `40 h` to mean forty hours, `2 FTE` (or `2 ETP`) to be explicit the other way.
+Rows for the same unit **add up**, so a baseline team plus a contractor is two rows.
+The planner compares this with the effort the plan demands and flags the months
+where a unit is short; the Capacity view shows it in FTE or in hours.
+
+`Booked` holds the hours **really** booked so far for that allocation, from your
+timesheet — a cumulative total, not this week's — and `Booked on` the date of that
+figure. Both are optional, and the planner's ✎ Hours dialog fills them in (adding the
+two columns, in the first free columns, to a tab that does not have them). They feed
+the **hours tracking** bar above the plan: allocated hours, the theoretical hours due
+by today (a line), the hours booked against deliverables (`Consumed`) and the real
+hours, with a verdict — over the estimate, heading over at the current pace, within
+it, or below the theoretical. Real hours are compared at the date they were read. A
+unit with no allocation is measured against the effort its deliverables plan, and
+anything left empty is simply not drawn.
 
 A shortfall is judged **per unit and never netted across units**: an idle person in
 Purchasing does not cover a missing engineer in Software, so the deficits are summed
@@ -197,7 +219,8 @@ looking broken, and shows a ⚠ badge with the rows to look at. It never changes
 sheet for you. It reports, among others: a ref used by several rows (a copied row), a
 deliverable without a ref, refs stored as numbers, a stage spelt differently from the
 `stages` tab or missing, one unit spelt two ways, work in a unit absent from
-`capacity`, a capacity typed in hours, a currency it does not recognise, a large amount
+`capacity`, a capacity figure between 10 and 49 (read as FTE: probably hours typed
+without “h”), a capacity cell it cannot read, a currency it does not recognise, a large amount
 with no currency, a negative amount, an ambiguous amount or date typed as text, a date
 it cannot read, a year outside 2000–2100, a header row that is missing, a tab read under
 a near name, and a Line still named after a ref that was renamed in the sheet.

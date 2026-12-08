@@ -43,6 +43,21 @@ mean. The unit chips narrow the whole page to chosen departments, and
 "Only each person's own unit" limits each plan to the deliverables of the unit
 its person belongs to.
 
+## Hours tracking
+
+A bar above the plan says, for the units ticked in the filter bar, whether the
+hours booked are running over the estimate. It sets four figures side by side:
+the **hours allocated** in the `capacity` tab (a figure under 50 there is read
+as FTE, 1 FTE = 1580 h a year), the **theoretical** hours due by today if they
+were spent evenly (a line), the hours booked **against deliverables** (their
+Consumed column) and the hours **really booked**, from the timesheet (the
+`capacity` tab's Booked column, filled by hand or with the bar's ✎ Hours
+dialog). The verdict reads over the estimate, heading over at the current pace,
+within it, or below the theoretical. A unit with no allocation is measured
+against the effort its deliverables plan. Anything left empty is simply not
+drawn, and the View menu chooses which bars to show. The portfolio puts the same
+reckoning, compact, on each subject, person and unit heading.
+
 ## Règles d'utilisation
 
 À donner à toute personne qui reçoit l'outil. Le détail de chaque piège, et de ce que
@@ -82,7 +97,11 @@ l'outil fait désormais contre lui, est dans [`ERREURS-UTILISATEUR.md`](ERREURS-
     feuille : il liste ce qui est probablement faux, avec les lignes, et les colonnes lues.
 13. **Baseline** : pour un livrable nouveau, *Add to baseline*. *Re-capture* et *Clear*
     demandent confirmation et gardent la précédente, que *Restore previous* rétablit.
-14. **Capacity en FTE** (1 = une personne à plein temps) ; deux lignes qui se
-    chevauchent pour la même unité s'additionnent.
-15. **À deux sur le même livrable, la dernière écriture gagne** : évitez de modifier la
+14. **Capacity en heures allouées sur la période** (From → To). Un chiffre sous 50 est
+    lu comme des FTE (1 FTE = 1580 h par an) ; écrivez « 40 h » pour quarante heures.
+    Deux lignes qui se chevauchent pour la même unité s'additionnent.
+15. **Heures réellement pointées : le total cumulé**, avec sa date (colonnes Booked et
+    Booked on de `capacity`, ou bouton ✎ Hours de la barre de suivi). Rien n'est
+    obligatoire : une case vide n'est simplement pas affichée.
+16. **À deux sur le même livrable, la dernière écriture gagne** : évitez de modifier la
     même chose en même temps.

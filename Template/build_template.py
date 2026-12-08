@@ -76,22 +76,32 @@ PLAN = [
     ("D-026", "Post-launch marketing kit",           "", STAGES[4],    150, "N/A",        "N/A",         "Dates not fixed: ignored until both are set","A. Martin","Not started", "",    "Program", 0),
 ]
 
-# Unit, from, to, FTE. Rows for one unit add up, so a reinforcement is one
-# extra row rather than a rewrite of the baseline team.
+# Unit, from, to, hours, booked, booked on. One row per allocation: the hours a
+# unit has for the period. Rows for one unit add up, so a reinforcement is one
+# more row rather than a rewrite. A figure under 50 is read as FTE and turned
+# into hours over the period (1 FTE = 1580 h a year) - Software's second row
+# shows it.
 CAPACITY = [
-    # Sized against the sample plan's own monthly demand: every unit is
-    # comfortable for most of the programme, while Software and Mechanical are
-    # deliberately half an FTE short of their busiest months. The colour scale
-    # therefore means something the first time the tab is opened, without
-    # implying the sample plan is broken.
-    ("Program",     D(2026,1,1),  D(2027,12,31), 2.5),
-    ("Systems",     D(2026,1,1),  D(2027,12,31), 2.5),
-    ("Mechanical",  D(2026,1,1),  D(2027,12,31), 2.5),
-    ("Electronics", D(2026,1,1),  D(2027,12,31), 1.5),
-    ("Software",    D(2026,1,1),  D(2027,12,31), 1.5),
-    ("Software",    D(2026,6,1),  D(2027,12,31), 0.5),   # contractor, added mid-2026
-    ("Quality",     D(2026,1,1),  D(2027,12,31), 1.5),
-    ("Purchasing",  D(2026,1,1),  D(2027,12,31), 1.0),
+    # Sized phase by phase on the sample plan's own demand, with some margin:
+    # every unit is comfortable except Software in summer 2026, deliberately
+    # short (1250 h for a peak that needs about 1280), so the Capacity view
+    # means something the first time it is opened.
+    #
+    # Booked is what the timesheet said on 30 Nov 2026, so the tracking bar has
+    # something to show: Electronics a little over its allocation, Software
+    # heading over at its pace, Systems well under, the rest on track.
+    ("Program",     D(2026,1,1),  D(2026,2,28),  340,  335,  D(2026,11,30)),
+    ("Program",     D(2027,10,1), D(2027,12,31), 900,  None, None),
+    ("Systems",     D(2026,1,1),  D(2026,4,30),  1200, 700,  D(2026,11,30)),
+    ("Systems",     D(2027,5,1),  D(2027,8,31),  360,  None, None),
+    ("Mechanical",  D(2026,4,1),  D(2026,12,31), 3050, 2450, D(2026,11,30)),
+    ("Mechanical",  D(2027,1,1),  D(2027,2,28),  300,  None, None),
+    ("Mechanical",  D(2027,9,1),  D(2027,11,30), 720,  None, None),
+    ("Electronics", D(2026,4,1),  D(2026,8,31),  800,  830,  D(2026,11,30)),
+    ("Software",    D(2026,5,1),  D(2026,9,30),  1250, 1240, D(2026,11,30)),
+    ("Software",    D(2026,10,1), D(2027,7,31),  1,    380,  D(2026,11,30)),   # 1 FTE = 1316.7 h over 10 months
+    ("Quality",     D(2027,3,1),  D(2027,9,30),  1150, None, None),
+    ("Purchasing",  D(2026,11,1), D(2027,3,31),  400,  None, None),
 ]
 
 GATES = {
@@ -172,7 +182,7 @@ tabs = [
     ("gates-hc", "Yes, row 1", "Same shape. Drawn as a purple dashed line with an H/C badge."),
     ("mg-hc", "Yes, row 1", "Same shape. Drawn as an orange dotted line with an H/C badge."),
     ("tracks", "Written by the tool", "OPTIONAL. A = line id, B = label, C = order, D = stage. Holds the top-to-bottom order of the chart rows. Rewritten whenever you drag a row to a new position; you never have to type in it."),
-    ("capacity", "Yes, row 1", "OPTIONAL. A = unit, B = from, C = to, D = FTE. How many people a unit has over a period; rows for one unit add up. Drives the over-capacity warnings and the Capacity view."),
+    ("capacity", "Yes, row 1", "OPTIONAL. A = unit, B = from, C = to, D = hours allocated over the period (a figure under 50 is read as FTE: 1 FTE = 1580 h a year), E = hours really booked, F = date of that figure. Rows for one unit add up. Drives the Capacity view and the hours tracking bar."),
     ("baseline", "Written by the tool", "OPTIONAL. Filled in when you press \u201cCapture baseline\u201d. Freezes the plan so the Drift view can show what moved since. Matched by Ref, so rows can be inserted in the plan afterwards. A Re-capture or Clear keeps the previous one in a hidden \u201cbaseline-previous\u201d tab, restorable from the Drift view."),
 ]
 for name, hdr, desc in tabs:
@@ -229,7 +239,8 @@ notes = [
     "Dates: type them as real dates. The planner also reads dd/mm/yyyy and yyyy-mm-dd text, but real dates avoid any ambiguity.",
     "A row is only plotted when BOTH dates are readable. Everything else is skipped and reported in the status bar.",
     "Effort is spread evenly over the days of a deliverable, which is how the monthly FTE curve and the yearly summary are built.",
-    "Conversion used by the tool: 1580 h/year = 1 FTE (131.7 h/month). This is a fixed convention in the code, not a cell you can change here.",
+    "Conversion used by the tool: 1580 h/year = 1 FTE (131.7 h/month). This is a fixed convention in the code, not a cell you can change here. In the capacity tab a figure under 50 is a number of FTE, from 50 up a number of hours; write \u201c40 h\u201d to mean forty hours.",
+    "Hours tracking: the bar above the plan compares, unit by unit, the hours allocated (capacity tab), what should have been booked by today if they were spent evenly (the theoretical line), the hours booked against deliverables (Consumed) and the hours really booked (capacity tab, Booked). A measure left empty is simply not drawn; the View menu chooses which ones to show.",
     "To fill this in you need a Ref, a Title, a Stage, an Amount and two dates. Everything else is optional, and column C is written by the planner, not by you.",
     "Columns are found by their header, so they can be moved: the planner recognises, among others, Title/Titre, Line/Track/Lane, Stage/Phase, Amount/Montant, Start/Début/Date de début, End/Fin/Date de fin, Currency/Devise, Unit/Département, Consumed/Consommé. The FIRST column with a recognised header wins. A column whose header is not recognised is read at its usual position only if no recognised column sits there. The planner's Data check lists the column each field was read from.",
     "Formulas are safe: the planner never overwrites a cell that holds one. A date computed by a formula cannot be dragged - change what it is computed from.",
@@ -266,6 +277,8 @@ checks = [
     ("Total budget (EUR)",      f'=SUMIFS(plan!$E$2:$E${LAST},plan!$K$2:$K${LAST},"EUR",plan!$F$2:$F${LAST},">=1",plan!$G$2:$G${LAST},">=1")', "#,##0"),
     ("Earliest start",          f'=MIN(plan!$F$2:$F${LAST})', "yyyy-mm-dd"),
     ("Latest end",              f'=MAX(plan!$G$2:$G${LAST})', "yyyy-mm-dd"),
+    ("Hours on deliverables",   f'=SUM(plan!$M$2:$M${LAST})', "#,##0"),
+    ("Hours really booked",     '=SUM(capacity!$E$2:$E$60)', "#,##0"),
 ]
 
 # Distinct plotted tracks. PLOTTED is 1 for a row the planner draws and 0 otherwise;
@@ -498,42 +511,51 @@ tracks_ws.merge_cells(start_row=2, start_column=6, end_row=10, end_column=6)
 
 # ---------------------------------------------------------------- capacity ---
 cap = wb.create_sheet("capacity")
-for i, (h, w) in enumerate(zip(["Unit", "From", "To", "FTE"], [22, 14, 14, 10]), start=1):
+cap_headers = ["Unit", "From", "To", "Hours", "Booked", "Booked on"]
+for i, (h, w) in enumerate(zip(cap_headers, [16, 12, 12, 10, 10, 12]), start=1):
     cap.cell(row=1, column=i, value=h)
     cap.column_dimensions[get_column_letter(i)].width = w
-cap.column_dimensions["F"].width = 70
-style_header(cap, 1, 4)
+cap.column_dimensions["G"].width = 3
+cap.column_dimensions["H"].width = 76
+style_header(cap, 1, len(cap_headers))
 cap.freeze_panes = "A2"
-for ri, (unit, start, end, fte) in enumerate(CAPACITY, start=2):
-    for ci, value in enumerate((unit, start, end, fte), start=1):
+DATE_COLS = (2, 3, 6)
+for ri, values in enumerate(CAPACITY, start=2):
+    for ci, value in enumerate(values, start=1):
         cell = cap.cell(row=ri, column=ci, value=value)
         cell.font = Font(name=FONT, size=10, color=INK)
         cell.border = BOX
         cell.fill = PatternFill("solid", fgColor=INPUT_BG)
-        if ci in (2, 3):
+        if ci in DATE_COLS:
             cell.number_format = "yyyy-mm-dd"
             cell.alignment = Alignment(horizontal="center")
-        if ci == 4:
-            cell.number_format = "0.0"
+        if ci in (4, 5):
+            cell.number_format = "#,##0.##"
             cell.alignment = Alignment(horizontal="right")
 for ri in range(2 + len(CAPACITY), 2 + len(CAPACITY) + 12):
-    for ci in range(1, 5):
+    for ci in range(1, len(cap_headers) + 1):
         cell = cap.cell(row=ri, column=ci)
         cell.border = BOX
         cell.fill = PatternFill("solid", fgColor=INPUT_BG)
         cell.font = Font(name=FONT, size=10)
-        if ci in (2, 3):
+        if ci in DATE_COLS:
             cell.number_format = "yyyy-mm-dd"
-cap_note = cap.cell(row=2, column=6,
-    value="OPTIONAL TAB. How many people each unit actually has, as periods rather than a month grid: "
-          "a ramp-up is one row, not twelve. Rows for the same unit ADD UP - see Mechanical, which gets "
-          "half an extra FTE from mid-2026, a contractor. The planner compares this with the effort your "
-          "plan demands and flags the months where a unit is short. Delete the tab and the feature simply "
-          "switches off. Only man-hour deliverables create demand: a line in EUR buys an outcome, it does "
-          "not occupy anyone.")
+cap_fte = cap.cell(row=2 + [r[0] for r in CAPACITY].index("Software") + 1, column=4)
+cap_fte.comment = Comment("Under 50, so read as FTE: 1 person for Oct 2026 - Jul 2027, i.e. 1580 / 12 x 10 = 1317 hours.", "Planner")
+cap_note = cap.cell(row=2, column=8,
+    value="OPTIONAL TAB. The hours allocated to each unit, as periods rather than a month grid: one row per "
+          "allocation. HOURS is the number of hours for the whole period, From to To. A figure under 50 is read "
+          "as FTE and turned into hours (1 FTE = 1580 h a year) - see Software's second row, one person from "
+          "October; write \u201c40 h\u201d to mean forty hours. Rows for the same unit ADD UP. "
+          "BOOKED is the total really booked so far, from your timesheet, and BOOKED ON the date of that figure; "
+          "both are optional, and the planner's \u270e Hours dialog fills them in for you. "
+          "The planner compares all this with the effort the plan demands, month by month (Capacity view), and "
+          "with the hours booked, in the tracking bar above the plan. Leave a cell empty and that figure is simply "
+          "not shown; delete the tab and both features switch off. Only man-hour deliverables create demand: a "
+          "line in EUR buys an outcome, it does not occupy anyone.")
 cap_note.font = Font(name=FONT, size=10, italic=True, color=MUTED)
 cap_note.alignment = Alignment(vertical="top", wrap_text=True)
-cap.merge_cells(start_row=2, start_column=6, end_row=9, end_column=6)
+cap.merge_cells(start_row=2, start_column=8, end_row=13, end_column=8)
 
 # ---------------------------------------------------------------- baseline ---
 base = wb.create_sheet("baseline")
