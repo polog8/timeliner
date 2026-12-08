@@ -1,8 +1,3 @@
-"""Builds the reference workbook for the Deliverables Gantt Planner.
-
-Tab names, column positions and the N/A convention are dictated by
-Code/code.gs (SHEET_NAMES, PLAN_DEFAULT_COLS, COLUMN_ALIASES, parseDateVal).
-"""
 import datetime as dt
 from openpyxl import Workbook
 from openpyxl.comments import Comment
@@ -11,15 +6,15 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
-OUT = "timeliner-planner-template.xlsx"   # written next to this script
-LAST = 120                      # rows reserved for data on the plan tab
+OUT = "timeliner-planner-template.xlsx"
+LAST = 120
 FONT = "Arial"
 
 INK        = "1F2937"
 MUTED      = "6B7280"
 HEADER_BG  = "1E3A8A"
 HEADER_FG  = "FFFFFF"
-INPUT_BG   = "FFF9DB"           # cells the user fills in
+INPUT_BG   = "FFF9DB"
 EUR_BG     = "ECFDF5"
 SKIP_BG    = "FEF3C7"
 ERR_BG     = "FEE2E2"
@@ -39,14 +34,6 @@ STAGES = [
 UNITS = ["Program", "Systems", "Mechanical", "Electronics", "Software", "Quality", "Purchasing"]
 
 D = dt.date
-# Ref, Title, Line, Stage, Amount, Start, End, Comment, Owner, Status, Currency, Unit
-#
-# The Line column is deliberately almost empty, and hidden in the sheet. A row
-# that leaves it blank gets a chart line of its own, named after its Ref - so
-# filling the plan in means filling in a ref and a title, never a track name.
-# The only rows that carry a value are the ones deliberately sharing a line
-# with an earlier deliverable, and even those were written by the planner when
-# somebody dragged a bar onto another row.
 PLAN = [
     ("D-001", "Market & customer requirements",      "", STAGES[0],    320, D(2026,1,5),  D(2026,2,27),  "Voice-of-customer workshops",              "A. Martin", "Done",        "",    "Program",    320),
     ("D-002", "System requirements specification",   "D-001", "",           480, D(2026,3,2),  D(2026,4,30),  "Stage left blank: inherited from D-001",   "A. Martin", "In progress", "",    "Systems",    290),
@@ -76,20 +63,7 @@ PLAN = [
     ("D-026", "Post-launch marketing kit",           "", STAGES[4],    150, "N/A",        "N/A",         "Dates not fixed: ignored until both are set","A. Martin","Not started", "",    "Program", 0),
 ]
 
-# Unit, from, to, hours, booked, booked on. One row per allocation: the hours a
-# unit has for the period. Rows for one unit add up, so a reinforcement is one
-# more row rather than a rewrite. A figure under 50 is read as FTE and turned
-# into hours over the period (1 FTE = 1580 h a year) - Software's second row
-# shows it.
 CAPACITY = [
-    # Sized phase by phase on the sample plan's own demand, with some margin:
-    # every unit is comfortable except Software in summer 2026, deliberately
-    # short (1250 h for a peak that needs about 1280), so the Capacity view
-    # means something the first time it is opened.
-    #
-    # Booked is what the timesheet said on 30 Nov 2026, so the tracking bar has
-    # something to show: Electronics a little over its allocation, Software
-    # heading over at its pace, Systems well under, the rest on track.
     ("Program",     D(2026,1,1),  D(2026,2,28),  340,  335,  D(2026,11,30)),
     ("Program",     D(2027,10,1), D(2027,12,31), 900,  None, None),
     ("Systems",     D(2026,1,1),  D(2026,4,30),  1200, 700,  D(2026,11,30)),
@@ -99,7 +73,7 @@ CAPACITY = [
     ("Mechanical",  D(2027,9,1),  D(2027,11,30), 720,  None, None),
     ("Electronics", D(2026,4,1),  D(2026,8,31),  800,  830,  D(2026,11,30)),
     ("Software",    D(2026,5,1),  D(2026,9,30),  1250, 1240, D(2026,11,30)),
-    ("Software",    D(2026,10,1), D(2027,7,31),  1,    380,  D(2026,11,30)),   # 1 FTE = 1316.7 h over 10 months
+    ("Software",    D(2026,10,1), D(2027,7,31),  1,    380,  D(2026,11,30)),
     ("Quality",     D(2027,3,1),  D(2027,9,30),  1150, None, None),
     ("Purchasing",  D(2026,11,1), D(2027,3,31),  400,  None, None),
 ]
@@ -125,7 +99,6 @@ def style_header(ws, row, ncols):
         cell.border = BOX
 
 
-# ---------------------------------------------------------------- README ---
 readme = wb.active
 readme.title = "README"
 readme.sheet_view.showGridLines = False
@@ -166,7 +139,6 @@ for num, text in rows_intro:
     readme.row_dimensions[r].height = 30
     r += 1
 
-# --- tab reference table
 r += 1
 tab_head = r
 put(f"B{r}", "Tab")
@@ -195,7 +167,6 @@ for name, hdr, desc in tabs:
     readme.row_dimensions[r].height = 28
     r += 1
 
-# --- column reference table
 r += 1
 put(f"B{r}", "Columns of the \"plan\" tab", bold=True, size=12)
 r += 1
@@ -231,7 +202,6 @@ for letter, hdr, desc in cols:
     readme.row_dimensions[r].height = 26
     r += 1
 
-# --- rules
 r += 1
 put(f"B{r}", "Rules worth knowing", bold=True, size=12)
 r += 1
@@ -256,7 +226,6 @@ for text in notes:
     readme.row_dimensions[r].height = 26
     r += 1
 
-# --- live cross-check
 r += 1
 put(f"B{r}", "Cross-check (recomputed from the plan tab)", bold=True, size=12)
 r += 1
@@ -264,11 +233,8 @@ put(f"B{r}", "These cells mirror what the planner should display. If a figure lo
 readme.merge_cells(start_row=r, start_column=2, end_row=r, end_column=6)
 r += 2
 
-# Plain SUMIFS/COUNTIFS wherever possible: dates are numbers, so ">=1" selects a
-# readable date and rejects "N/A", which is exactly the planner's skipping rule.
 checks = [
     ("Deliverables listed",     f'=COUNTA(plan!$B$2:$B${LAST})', "0"),
-    # Both dates readable is exactly the planner's rule for drawing a row.
     ("Deliverables plotted",    f'=COUNTIFS(plan!$F$2:$F${LAST},">=1",plan!$G$2:$G${LAST},">=1")', "0"),
     ("Rows skipped (no dates)", None, "0"),
     ("Distinct lines plotted", None, "0"),
@@ -281,23 +247,13 @@ checks = [
     ("Hours really booked",     '=SUM(capacity!$E$2:$E$60)', "#,##0"),
 ]
 
-# Distinct plotted tracks. PLOTTED is 1 for a row the planner draws and 0 otherwise;
-# adding (1 - PLOTTED) to the denominator keeps it >= 1, so a parked or empty row
-# contributes 0/1 instead of 0/0.
-# A row's line is column C when it has one and column A otherwise, which is the
-# planner's own rule, so the count has to use the same fallback. COUNTIF cannot
-# count distinct values of something it has to compute first, so the comparison
-# is done as a matrix: MMULT counts, for each row, how many plotted rows share
-# its line, and summing 1/that over the plotted rows gives the distinct count.
-# Adding (1 - PLOTTED) to the denominator keeps it >= 1, so a parked or empty
-# row contributes 0/1 instead of 0/0.
 LINE = f'IF(plan!$C$2:$C${LAST}<>"",plan!$C$2:$C${LAST},plan!$A$2:$A${LAST})'
 PLOTTED = (f'(({LINE})<>"")*ISNUMBER(plan!$F$2:$F${LAST})*ISNUMBER(plan!$G$2:$G${LAST})')
 SHARED = (
     f'MMULT((({LINE})=TRANSPOSE({LINE}))*TRANSPOSE({PLOTTED}),'
     f'0*ROW(plan!$A$2:$A${LAST})+1)'
 )
-DISTINCT = f'=SUMPRODUCT({PLOTTED}/({SHARED}+1-{PLOTTED}))' 
+DISTINCT = f'=SUMPRODUCT({PLOTTED}/({SHARED}+1-{PLOTTED}))'
 
 check_first = r
 for label, formula, fmt in checks:
@@ -325,7 +281,6 @@ put(f"B{r}", "Sample data is illustrative only - a fictitious product-developmen
 readme.merge_cells(start_row=r, start_column=2, end_row=r, end_column=6)
 
 
-# ------------------------------------------------------------------ plan ---
 plan = wb.create_sheet("plan")
 headers = ["Ref", "Title", "Line", "Stage", "Amount", "Start", "End", "Comment", "Owner", "Status", "Currency", "Unit", "Consumed"]
 widths  = [10, 40, 11, 34, 11, 12, 12, 42, 12, 13, 11, 14, 12]
@@ -335,7 +290,6 @@ for i, (h, w) in enumerate(zip(headers, widths), start=1):
 style_header(plan, 1, len(headers))
 plan.row_dimensions[1].height = 24
 plan.freeze_panes = "C2"
-# The planner writes this column; nobody types in it, so it stays out of sight.
 plan.column_dimensions["C"].hidden = True
 
 for ri, row in enumerate(PLAN, start=2):
@@ -350,7 +304,6 @@ for ri, row in enumerate(PLAN, start=2):
         if ci in (6, 7) and isinstance(value, dt.date):
             cell.number_format = "yyyy-mm-dd"
 
-# Blank rows stay ready to type into.
 for ri in range(2 + len(PLAN), LAST + 1):
     for ci in range(1, len(headers) + 1):
         cell = plan.cell(row=ri, column=ci)
@@ -381,7 +334,6 @@ plan.add_data_validation(dv_stage)
 dv_stage.add(f"D2:D{LAST}")
 
 body = f"A2:L{LAST}"
-# Monetary rows in green, parked rows in amber, an end before its start in red.
 plan.conditional_formatting.add(body, FormulaRule(
     formula=[f'AND($B2<>"",OR($F2="",$G2="",UPPER($F2&"")="N/A",UPPER($G2&"")="N/A"))'],
     fill=PatternFill("solid", fgColor=SKIP_BG), stopIfTrue=False))
@@ -402,7 +354,6 @@ plan["C1"].comment = Comment(
     "Two that overlap in time are flagged as a collision.", "Template", height=90, width=280)
 
 
-# ---------------------------------------------------------------- stages ---
 stages = wb.create_sheet("stages")
 stages.column_dimensions["A"].width = 40
 stages.column_dimensions["C"].width = 60
@@ -426,7 +377,6 @@ stages["A1"].comment = Comment("Row 1 is data, not a header. Do not insert a tit
                                "Template", height=70, width=260)
 
 
-# ----------------------------------------------------------------- gates ---
 GATE_NOTE = {
     "gates-system": "System review gates - red dashed line.",
     "gates-hc": "H/C review gates - purple dashed line with an H/C badge.",
@@ -464,9 +414,6 @@ for tab, entries in GATES.items():
     n.alignment = Alignment(vertical="top", wrap_text=True)
     ws.merge_cells(start_row=2, start_column=4, end_row=5, end_column=4)
 
-# ------------------------------------------------------------------ tracks ---
-# Declared in the order they should appear, spaced by ten so a track can be
-# inserted between two without renumbering anything.
 tracks_ws = wb.create_sheet("tracks")
 for i, (h, w) in enumerate(zip(["Track", "Label", "Order", "Stage"], [12, 34, 9, 34]), start=1):
     tracks_ws.cell(row=1, column=i, value=h)
@@ -475,8 +422,6 @@ tracks_ws.column_dimensions["F"].width = 70
 style_header(tracks_ws, 1, 4)
 tracks_ws.freeze_panes = "A2"
 
-# Same rule the backend uses: the Line column when it has a value, the Ref
-# otherwise. Undated rows are not drawn, so they get no line.
 _track_order = []
 for row in PLAN:
     if row[5] == "N/A" or row[6] == "N/A":
@@ -509,7 +454,6 @@ tracks_note.font = Font(name=FONT, size=10, italic=True, color=MUTED)
 tracks_note.alignment = Alignment(vertical="top", wrap_text=True)
 tracks_ws.merge_cells(start_row=2, start_column=6, end_row=10, end_column=6)
 
-# ---------------------------------------------------------------- capacity ---
 cap = wb.create_sheet("capacity")
 cap_headers = ["Unit", "From", "To", "Hours", "Booked", "Booked on"]
 for i, (h, w) in enumerate(zip(cap_headers, [16, 12, 12, 10, 10, 12]), start=1):
@@ -557,9 +501,7 @@ cap_note.font = Font(name=FONT, size=10, italic=True, color=MUTED)
 cap_note.alignment = Alignment(vertical="top", wrap_text=True)
 cap.merge_cells(start_row=2, start_column=8, end_row=13, end_column=8)
 
-# ---------------------------------------------------------------- baseline ---
 base = wb.create_sheet("baseline")
-# Ref comes last so that a baseline captured before it existed reads the same.
 base_headers = ["Plan row", "Track", "Title", "Start", "End", "Amount", "Captured at", "Ref"]
 for i, (h, w) in enumerate(zip(base_headers, [10, 12, 40, 12, 12, 12, 13, 10]), start=1):
     base.cell(row=1, column=i, value=h)

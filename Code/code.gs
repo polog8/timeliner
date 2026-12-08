@@ -1,21 +1,3 @@
-/**
- * Deliverables Gantt Planner — Google Apps Script backend.
- *
- * Data model (Google Sheet tabs):
- *   plan          Row 1 = headers, rows 2+ = deliverables.
- *                 Default layout: A=ref, B=title, C=track id, D=stage,
- *                 E=amount, F=start, G=end, H=comment, K=currency, L=unit.
- *                 Any of those can be relocated by naming the header cell
- *                 (see COLUMN_ALIASES below) — headers win over positions.
- *   stages        Column A = ordered stage names (no header row).
- *   gates-system  Row 1 = headers, A=gate name, B=date.
- *   gates-hc      Same shape as gates-system.
- *   mg-hc         Same shape as gates-system.
- *
- * Every public function accepts an optional trailing `sheetIdOrUrl`, so the
- * web app can drive any spreadsheet the user has access to, not just the
- * container-bound one.
- */
 
 var SHEET_NAMES = {
   PLAN: 'plan',
@@ -29,43 +11,20 @@ var SHEET_NAMES = {
   TRACKS: 'tracks'
 };
 
-/**
- * The gap left between two track orders. Wide enough that a track can be
- * dropped between two others on its midpoint, over and over, without anything
- * having to be renumbered - which is what keeps the baseline pointing at the
- * tracks it was captured against.
- */
 var TRACK_ORDER_STEP = 10;
 
-/** Script-wide key holding the portfolio registry (see getPortfolioPlans). */
 var PORTFOLIO_PROPERTY = 'timeliner.portfolio.plans';
 
-/** Script-wide key holding the named portfolio configurations. */
 var PORTFOLIO_CONFIGS_PROPERTY = 'timeliner.portfolio.configs';
 
-/**
- * Script properties hold 9 KB per value. Refusing a save that would not fit
- * is better than a silent truncation that loses somebody's configuration.
- */
 var PORTFOLIO_CONFIGS_LIMIT = 8500;
 
-/** Gate tabs, in render order, with the type/flag the UI expects. */
 var GATE_SOURCES = [
   { sheet: SHEET_NAMES.GATES_SYSTEM, type: 'sys_review', isHc: false },
   { sheet: SHEET_NAMES.GATES_HC, type: 'hc_review', isHc: true },
   { sheet: SHEET_NAMES.MG_HC, type: 'hc_maturity', isHc: true }
 ];
 
-/**
- * Zero-based fallback positions in the `plan` sheet, used only when a column's
- * header is not recognised AND nothing recognised sits at that position. They
- * are what the first version read, so a sheet built for it keeps working.
- *
- * Consumed has none on purpose: it came later, so in an older sheet column M
- * belongs to somebody else - a budget, a checkbox - and reading it as booked
- * hours, then writing hours over it, is exactly what must not happen. It is
- * read only when a column is headed for it.
- */
 var PLAN_DEFAULT_COLS = {
   ref: 0,
   title: 1,
@@ -79,32 +38,15 @@ var PLAN_DEFAULT_COLS = {
   unit: 11
 };
 
-/** Every field of a deliverable, in sheet order. */
 var PLAN_FIELDS = ['ref', 'title', 'trackId', 'stage', 'amount', 'start', 'end', 'comment', 'currency', 'unit', 'consumed'];
 
-/** Without these the plan cannot be drawn at all. */
 var REQUIRED_PLAN_FIELDS = ['start', 'end'];
 
-/** What each field is called when a message has to name it. */
 var FIELD_LABELS = {
   ref: 'Ref', title: 'Title', trackId: 'Line', stage: 'Stage', amount: 'Amount',
   start: 'Start', end: 'End', comment: 'Comment', currency: 'Currency', unit: 'Unit', consumed: 'Consumed'
 };
 
-/**
- * Header labels (lowercase, compared whole) that relocate a column.
- *
- * `ref` and `trackId` are kept strictly apart. They used to share aliases, so a
- * sheet whose column A was headed "Ref" or "ID" had its TRACK column silently
- * pointed at column A: an explicit track sitting in column C was ignored, and
- * moving a deliverable wrote the new track over the reference. A track the
- * sheet states explicitly must always win.
- *
- * Nothing here may plausibly name somebody's own column. "Nom" is the person
- * in charge as often as the deliverable, "Code" a cost code, "Done" or
- * "Réalisé" a status checkbox, "Actual" a date: each of those once took over a
- * column and then had the planner write into it.
- */
 var COLUMN_ALIASES = {
   ref: ['ref', 'reference', 'référence', 'id', 'n°'],
   title: ['title', 'deliverable', 'titre', 'livrable', 'intitulé', 'intitule', 'désignation', 'designation'],
@@ -121,12 +63,7 @@ var COLUMN_ALIASES = {
 };
 
 var MS_PER_DAY = 24 * 60 * 60 * 1000;
-/** Sheets store dates as days since 1899-12-30. */
 var SHEETS_EPOCH_UTC = Date.UTC(1899, 11, 30);
-
-/* ------------------------------------------------------------------ */
-/* Web app entry point                                                 */
-/* ------------------------------------------------------------------ */
 
 function doGet(e) {
   var page = (e && e.parameter && e.parameter.page) || '';
@@ -142,16 +79,10 @@ function doGet(e) {
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
-/**
- * The HTML file may be named `index`, `Index` or `INDEX` depending on how the
- * project was created; `createHtmlOutputFromFile` is case sensitive, so try
- * each spelling instead of hard-failing on one.
- */
 function createIndexOutput_() {
   return createPageOutput_(['index', 'Index', 'INDEX']);
 }
 
-/** Tries each spelling, because createHtmlOutputFromFile is case sensitive. */
 function createPageOutput_(candidates) {
   var lastErr = null;
   for (var i = 0; i < candidates.length; i++) {
@@ -165,7 +96,6 @@ function createPageOutput_(candidates) {
     (lastErr ? String(lastErr) : ''));
 }
 
-/** URL of this web app, so one page can link to the other. */
 function getWebAppUrl() {
   try {
     return ScriptApp.getService().getUrl() || '';
@@ -173,10 +103,6 @@ function getWebAppUrl() {
     return '';
   }
 }
-
-/* ------------------------------------------------------------------ */
-/* Spreadsheet access                                                  */
-/* ------------------------------------------------------------------ */
 
 function getSpreadsheet(sheetIdOrUrl) {
   var raw = sheetIdOrUrl === null || sheetIdOrUrl === undefined ? '' : String(sheetIdOrUrl).trim();
@@ -194,7 +120,6 @@ function getSpreadsheet(sheetIdOrUrl) {
   throw new Error('No active Google Sheet found. Connect a Sheet URL or ID first.');
 }
 
-/** Accepts a full edit URL, a `/d/<id>/` fragment or a bare ID. */
 function extractSpreadsheetId_(str) {
   var match = String(str).match(/\/d\/([a-zA-Z0-9-_]+)/);
   if (match) return match[1];
@@ -203,10 +128,6 @@ function extractSpreadsheetId_(str) {
   return String(str).replace(/^\s+|\s+$/g, '');
 }
 
-/**
- * Reads a rectangular block without ever running past the sheet's real
- * bounds — `getRange` throws when asked for columns the sheet does not have.
- */
 function readBlock_(sheet, startRow, startCol, numRows, numCols) {
   if (!sheet) return [];
   var maxRows = sheet.getMaxRows();
@@ -218,25 +139,6 @@ function readBlock_(sheet, startRow, startCol, numRows, numCols) {
   return sheet.getRange(startRow, startCol, rows, cols).getValues();
 }
 
-/* ------------------------------------------------------------------ */
-/* Column resolution                                                   */
-/* ------------------------------------------------------------------ */
-
-/**
- * Resolves the zero-based index of every logical plan column, starting from
- * the default layout and letting recognised header labels override it.
- */
-/**
- * Where each field of a deliverable lives in the `plan` tab, and how that was
- * decided. A header wins over a position, the FIRST header recognised for a
- * field wins over any later one, and a fallback position is used only when the
- * column there is not recognised as something else. A field with no column at
- * all gets -1, which reads as empty and is refused on write.
- *
- * Returns {cols, labels, byPosition, missing}: `labels` is the header text
- * each field was read under, `byPosition` the fields found only by position
- * (worth checking), `missing` those not found at all.
- */
 function describePlanColumns_(planSheet) {
   var header = readBlock_(planSheet, 1, 1, 1, planSheet.getMaxColumns())[0] || [];
   var cols = {};
@@ -249,8 +151,6 @@ function describePlanColumns_(planSheet) {
     for (var key in COLUMN_ALIASES) {
       if (!COLUMN_ALIASES.hasOwnProperty(key)) continue;
       if (COLUMN_ALIASES[key].indexOf(label) === -1) continue;
-      // A second "Title" column is still somebody's column: it is claimed, so
-      // no fallback lands on it, but the first one keeps the field.
       claimed[idx] = true;
       if (cols[key] === undefined) {
         cols[key] = idx;
@@ -282,7 +182,6 @@ function resolvePlanColumns_(planSheet) {
   return describePlanColumns_(planSheet).cols;
 }
 
-/** Refuses to go on without the columns nothing can be drawn without. */
 function requirePlanColumns_(cols) {
   var absent = REQUIRED_PLAN_FIELDS.filter(function (key) { return !(cols[key] >= 0); });
   if (!absent.length) return;
@@ -298,14 +197,6 @@ function normalizeLabel_(value) {
     .toLowerCase();
 }
 
-/* ------------------------------------------------------------------ */
-/* Reading                                                             */
-/* ------------------------------------------------------------------ */
-
-/**
- * Single round trip that returns everything the planner UI needs: tasks,
- * gates, track order, stage order and the list of units.
- */
 function getPlannerData(sheetIdOrUrl) {
   var ss = getSpreadsheet(sheetIdOrUrl);
   var stages = readStages_(ss);
@@ -367,7 +258,6 @@ function getPlannerData(sheetIdOrUrl) {
       unreadable.push({ row: rowNum, start: startDate ? '' : cleanString_(startVal), end: endDate ? '' : cleanString_(endVal) });
       return;
     }
-    // A backwards range is a data-entry slip, not a reason to drop the row.
     if (endDate.getTime() < startDate.getTime()) {
       var swap = startDate;
       startDate = endDate;
@@ -381,7 +271,6 @@ function getPlannerData(sheetIdOrUrl) {
     if (yRows.indexOf(trackId) === -1) yRows.push(trackId);
 
     var itemStage = cleanString_(pick_(row, cols.stage));
-    // The first row of a track defines the stage for the whole track.
     if (!trackStageMap[trackId] && itemStage !== '') trackStageMap[trackId] = itemStage;
 
     var unit = cleanString_(pick_(row, cols.unit)) || 'Unassigned';
@@ -409,16 +298,11 @@ function getPlannerData(sheetIdOrUrl) {
     });
   });
 
-  // The plan decides a line's stage. The tracks tab only fills in for a line
-  // none of whose deliverables states one: it used to override the plan, and
-  // since moving a line writes the tab, a stage changed afterwards - in the
-  // sheet or in the editor - quietly went back on the next reload.
   var declaredTracks = readTracks_(ss);
   declaredTracks.forEach(function (t) {
     if (t.stage !== '' && !trackStageMap[t.trackId]) trackStageMap[t.trackId] = t.stage;
   });
 
-  // Normalise every task of a track onto that track's stage.
   tasks.forEach(function (task) {
     if (trackStageMap[task.trackId]) task.stage = trackStageMap[task.trackId];
   });
@@ -453,27 +337,11 @@ function getPlannerData(sheetIdOrUrl) {
   };
 }
 
-/* ------------------------------------------------------------------ */
-/* Data check                                                          */
-/* ------------------------------------------------------------------ */
-
-/** Tabs the planner reads, by the name it expects them under. */
 var KNOWN_TABS = [SHEET_NAMES.PLAN, SHEET_NAMES.STAGES, SHEET_NAMES.GATES_SYSTEM, SHEET_NAMES.GATES_HC,
                   SHEET_NAMES.MG_HC, SHEET_NAMES.CAPACITY, SHEET_NAMES.TRACKS, SHEET_NAMES.BASELINE];
 
-/** Values a Currency cell may hold for work counted in hours. */
 var HOUR_CURRENCIES = ['', 'mh', 'h', 'hours', 'hrs', 'heures', 'man-hours', 'man hours', 'hh'];
 
-/**
- * Looks for the mistakes that make the chart wrong WITHOUT anything looking
- * broken - a ref copied with its row, money counted as hours, a stage written
- * with a capital, a date the sheet stored as text and the planner reads
- * day-first. Each finding names the sheet rows, so it can be found and fixed
- * where it was made.
- *
- * Returns [{level, code, title, detail, rows}]: 'warn' is probably wrong,
- * 'info' is worth knowing.
- */
 function checkPlan_(ctx) {
   var out = [];
   var cols = ctx.described.cols;
@@ -494,7 +362,6 @@ function checkPlan_(ctx) {
   var byRow = {};
   (ctx.tasks || []).forEach(function (t) { byRow[t.rowNum] = t; });
 
-  // ---- tabs and columns ----
   KNOWN_TABS.forEach(function (name) {
     if (ctx.ss.getSheetByName(name)) return;
     var loose = findSheet_(ctx.ss, name);
@@ -535,7 +402,6 @@ function checkPlan_(ctx) {
       'Each one gets a line of its own. Add a column headed “Line” to group them.');
   }
 
-  // ---- refs ----
   var refs = {};
   raw.forEach(function (r) {
     var ref = cleanString_(r.ref);
@@ -551,10 +417,6 @@ function checkPlan_(ctx) {
     add('warn', 'empty-ref', noRef.length + ' deliverable(s) without a ref',
       'Their lines are named after their position and change when a row is inserted above.', rowsOf(noRef));
   }
-  // A Line naming a ref that no row has any more: the ref was renamed in the
-  // sheet, and the deliverables that followed it are now on a line of their
-  // own. Only names that look like this sheet's refs are considered, so line
-  // names of the first version (TRK-01...) are not taken for lost refs.
   var prefixOf = function (v) { return String(v).replace(/\d.*$/, ''); };
   var refPrefixes = {};
   Object.keys(refs).forEach(function (ref) { if (prefixOf(ref)) refPrefixes[prefixOf(ref)] = true; });
@@ -574,7 +436,6 @@ function checkPlan_(ctx) {
       'The sheet turns a ref like 1.10 into the number 1.1. Format the Ref column as plain text.', rowsOf(numericRef));
   }
 
-  // ---- stages ----
   var stageSet = {};
   var stageLoose = {};
   (ctx.stages || []).forEach(function (st) { stageSet[st] = true; stageLoose[looseName_(st)] = st; });
@@ -601,7 +462,6 @@ function checkPlan_(ctx) {
       'Drawn under “Others”. A blank stage is inherited only by deliverables sharing a line; merged cells keep the value in their top row only.', noStage);
   }
 
-  // ---- units and capacity ----
   var unitSpellings = {};
   (ctx.tasks || []).forEach(function (t) {
     var key = looseName_(t.unit);
@@ -629,8 +489,6 @@ function checkPlan_(ctx) {
       add('warn', 'no-capacity', 'Work in units with no capacity declared: ' + Object.keys(uncovered).join(', '),
         'These units are not checked for overload. Check the spelling against the capacity tab.');
     }
-    // Under 50 is read as people. Up to 10 that is surely what was meant;
-    // from 10 to 49 it may well be hours typed without a unit.
     var asFte = capacity.filter(function (c) { return c.givenAs === 'fte'; });
     asFte.forEach(function (c) {
       if (c.value >= 10) {
@@ -672,7 +530,6 @@ function checkPlan_(ctx) {
       '. “Booked on” is the date the booked figure was read from the timesheet.');
   }
 
-  // ---- amounts and currency ----
   var badCurrency = {};
   var bigNoCurrency = [];
   var negative = [];
@@ -703,7 +560,6 @@ function checkPlan_(ctx) {
       'Type it as a number, without thousands separator or letters.', [a.row]);
   });
 
-  // ---- dates ----
   var dayFirst = [];
   var textDates = [];
   var outOfRange = [];
@@ -740,7 +596,6 @@ function checkPlan_(ctx) {
       'A typo in the year? It stretches the whole timeline.', outOfRange);
   }
 
-  // ---- formulas ----
   var formulaCells = 0;
   var lastRow = ctx.planSheet.getLastRow();
   if (lastRow >= 2) {
@@ -756,7 +611,6 @@ function checkPlan_(ctx) {
       'The planner never overwrites a formula: a computed date cannot be dragged - change what it is computed from.');
   }
 
-  // ---- tracks tab ----
   var tracksSheet = findSheet_(ctx.ss, SHEET_NAMES.TRACKS);
   if (tracksSheet && tracksSheet.getLastRow() >= 2) {
     var badOrder = [];
@@ -772,7 +626,6 @@ function checkPlan_(ctx) {
   return out;
 }
 
-/** Column letter of a zero-based index: 0 -> A, 27 -> AB. */
 function columnLetter_(idx) {
   var n = idx + 1;
   var out = '';
@@ -784,11 +637,6 @@ function columnLetter_(idx) {
   return out;
 }
 
-/**
- * The column each field was read from, for the planner to show: a column
- * found by its header is certain, one found only by its position is a guess
- * the person should be able to check.
- */
 function columnsForDisplay_(described) {
   var out = {};
   PLAN_FIELDS.forEach(function (key) {
@@ -801,25 +649,6 @@ function columnsForDisplay_(described) {
   return out;
 }
 
-/* ------------------------------------------------------------------ */
-/* Tracks                                                              */
-/* ------------------------------------------------------------------ */
-
-/**
- * Decides the order the track rows are drawn in, from the order the plan puts
- * them in and whatever the `tracks` tab declares.
- *
- * Every track gets a number: the one the tab declares, or else ten times its
- * position in the plan. Sorting on that number is the whole rule, and it is
- * the same arithmetic the chart does when it drops a track between two
- * others, so a position chosen on screen survives the round trip.
- *
- * The earlier rule - every declared track first, everything else after - was
- * wrong the moment the tab was only partly filled: declaring ONE track in
- * order to position it sent it to the top of the chart instead of leaving it
- * where it was dropped. Here an empty tab changes nothing at all, one entry
- * moves exactly one row, and a tab listing every track decides everything.
- */
 function mergeTrackOrder_(planOrder, declaredTracks) {
   var ids = (planOrder || []).slice();
   if (ids.length < 2) return ids;
@@ -840,15 +669,6 @@ function mergeTrackOrder_(planOrder, declaredTracks) {
   }).map(function (d) { return d.id; });
 }
 
-/**
- * Reads the optional `tracks` tab, which turns a track from "whatever string
- * the plan rows happen to share" into an object with its own identity, label
- * and position. That is what lets a track be inserted between two others, or
- * renamed, without touching a single deliverable - and what gives the
- * baseline something stable to hang on to.
- *
- * Row 1 is a header; A = track id, B = label, C = order, D = stage.
- */
 function readTracks_(ss) {
   var sheet = findSheet_(ss, SHEET_NAMES.TRACKS);
   if (!sheet || sheet.getLastRow() < 2) return [];
@@ -868,7 +688,6 @@ function readTracks_(ss) {
       stage: cleanString_(row[3])
     });
   });
-  // Rows without an order keep their sheet position, after the ordered ones.
   var maxOrder = out.reduce(function (acc, t) {
     return t.order === null ? acc : Math.max(acc, t.order);
   }, 0);
@@ -879,10 +698,6 @@ function readTracks_(ss) {
   return out;
 }
 
-/**
- * Creates or updates one track. `fields` may carry label, order and stage;
- * anything absent is left as it was. Returns the row it landed on.
- */
 function upsertTrack(trackId, fields, sheetIdOrUrl) {
   var id = cleanString_(trackId);
   if (id === '') throw new Error('A track needs an identifier.');
@@ -920,18 +735,6 @@ function upsertTrack(trackId, fields, sheetIdOrUrl) {
   return { success: true, rowNum: row, trackId: id };
 }
 
-/**
- * Writes a whole ordering at once: the chart's track order becomes the tab's
- * order, renumbered in tens. `entries` is [{trackId, label, stage}] in the
- * order the rows are drawn.
- *
- * The tab is rewritten rather than patched row by row, so it always mirrors
- * the chart exactly. That matters: a half-declared tab is precisely what used
- * to send a repositioned track to the top of the chart. A track already in
- * the tab but missing from `entries` - all its deliverables are parked, so it
- * is not drawn - keeps its label and stage and is appended after, where its
- * position cannot be seen anyway.
- */
 function saveTrackOrder(entries, sheetIdOrUrl) {
   var list = (entries || []).filter(function (e) { return e && cleanString_(e.trackId) !== ''; });
   if (!list.length) return { success: true, count: 0 };
@@ -973,33 +776,15 @@ function saveTrackOrder(entries, sheetIdOrUrl) {
   return { success: true, count: rows.length };
 }
 
-/* ------------------------------------------------------------------ */
-/* Capacity                                                            */
-/* ------------------------------------------------------------------ */
-
-/** The planner's fixed convention: one FTE works 1580 hours a year. */
 var HOURS_PER_FTE_YEAR = 1580;
 var HOURS_PER_FTE_MONTH = HOURS_PER_FTE_YEAR / 12;
 
-/**
- * A capacity figure below this is a number of people (FTE); from it up, a
- * number of hours. Nobody allocates 30 hours to a unit for a whole plan, and
- * no unit brings 60 people to one. Text settles a doubtful case either way:
- * "40 h" is forty hours, "60 FTE" sixty people.
- */
 var CAPACITY_FTE_BELOW = 50;
 
-/** Header the planner writes when it has to create the tab. */
 var CAPACITY_HEADER = ['Unit', 'From', 'To', 'Hours', 'Booked', 'Booked on'];
 
 var CAPACITY_FIELDS = ['unit', 'from', 'to', 'hours', 'booked', 'bookedOn'];
 
-/**
- * Where the first version kept each column. Booked and Booked on have none:
- * an older tab keeps a note to the right of its four columns, and reading that
- * note as hours - or writing hours over it - is what must not happen. They are
- * read only under a header made for them.
- */
 var CAPACITY_DEFAULT_COLS = { unit: 0, from: 1, to: 2, hours: 3 };
 
 var CAPACITY_LABELS = {
@@ -1021,11 +806,6 @@ var CAPACITY_ALIASES = {
              'mis a jour', 'mis à jour', 'mise a jour', 'mise à jour', 'date pointage', 'date du pointage']
 };
 
-/**
- * Where each capacity field lives, decided the way the plan's columns are:
- * the first recognised header wins, a position is used only for the four
- * original columns and only when nothing recognised sits there.
- */
 function describeCapacityColumns_(sheet) {
   var header = readBlock_(sheet, 1, 1, 1, sheet.getMaxColumns())[0] || [];
   var cols = {};
@@ -1049,11 +829,6 @@ function describeCapacityColumns_(sheet) {
   return cols;
 }
 
-/**
- * Months covered by an inclusive period, each month counting for the share
- * of its days that falls inside: a calendar year is exactly 12, so 1 FTE over
- * it is 1580 hours whatever the length of its months.
- */
 function monthsCovered_(from, to) {
   if (!from || !to || to.getTime() < from.getTime()) return 0;
   var total = 0;
@@ -1070,10 +845,6 @@ function monthsCovered_(from, to) {
   return total;
 }
 
-/**
- * Reads a capacity figure: {value, givenAs} with givenAs 'fte' or 'hours', or
- * null for an empty cell, or {error} for something that is not a figure.
- */
 function parseCapacityAmount_(raw) {
   if (isBlankOrNA_(raw)) return null;
   if (raw instanceof Date) return { error: 'a date, not a number' };
@@ -1090,20 +861,6 @@ function parseCapacityAmount_(raw) {
   return { value: value, givenAs: givenAs };
 }
 
-/**
- * Reads the optional `capacity` tab: the hours allocated to each unit over a
- * period, and optionally the hours really booked so far.
- *
- * One row per allocation: Unit, From, To, Hours. A figure under 50 is a
- * number of FTE and is turned into hours over the period (1 FTE for a year is
- * 1580 h), which is how a tab written for the first version keeps working.
- * Rows for one unit add up, so a reinforcement is one more row. Booked holds
- * the hours really booked, from the timesheet, and Booked on the date of that
- * figure; both are optional, and a row may carry a booking with no allocation.
- *
- * Returns {sheet, cols, rows, problems}; `problems` lists what could not be
- * read, by capacity row, for the data check.
- */
 function readCapacitySheet_(ss) {
   var sheet = findSheet_(ss, SHEET_NAMES.CAPACITY);
   var out = { sheet: sheet, cols: null, rows: [], problems: [] };
@@ -1180,7 +937,6 @@ function readCapacitySheet_(ss) {
       givenAs: amount ? amount.givenAs : '',
       hours: Math.round(hours * 100) / 100,
       months: Math.round(months * 1000) / 1000,
-      // The average headcount over the period, for anything still thinking in FTE.
       fte: months ? Math.round((hours / months / HOURS_PER_FTE_MONTH) * 10000) / 10000 : 0,
       booked: booked,
       bookedOn: bookedOn
@@ -1193,16 +949,6 @@ function readCapacity_(ss) {
   return readCapacitySheet_(ss).rows;
 }
 
-/**
- * Writes what the planner's hours dialog changed in the capacity tab: an
- * allocation, the hours really booked, the date of that figure. Each entry is
- * {rowNum, expect: {unit, from, to}, unit?, from?, to?, hours?, booked?, bookedOn?};
- * only the fields it carries are written, an empty string clears a cell, and
- * rowNum 0 adds a row. A row that no longer holds what the dialog showed -
- * rows inserted or sorted in the sheet since - is found again by its unit and
- * period, and refused if that fails rather than written over another line.
- * The tab, and the Booked / Booked on columns, are created when missing.
- */
 function saveCapacityRows(entries, sheetIdOrUrl) {
   var ss = getSpreadsheet(sheetIdOrUrl);
   var list = entries || [];
@@ -1224,7 +970,6 @@ function saveCapacityRows(entries, sheetIdOrUrl) {
     }
   });
 
-  // Validate everything before writing anything.
   var prepared = list.map(function (entry) {
     var values = {};
     if (entry.unit !== undefined) {
@@ -1244,8 +989,6 @@ function saveCapacityRows(entries, sheetIdOrUrl) {
       } else {
         var amount = parseCapacityAmount_(entry.hours);
         if (!amount || amount.error) throw new Error('Hours: “' + entry.hours + '” is not a positive figure.');
-        // A bare number is written as a number; "40 h" or "2 FTE" as typed,
-        // since the unit is what makes it mean what the person meant.
         values.hours = /^[\s\d.,]+$/.test(String(entry.hours)) ? amount.value : cleanString_(entry.hours);
       }
     }
@@ -1270,8 +1013,6 @@ function saveCapacityRows(entries, sheetIdOrUrl) {
     return { entry: entry, values: values, isNew: isNew };
   });
 
-  // Booked and Booked on get a column of their own when first needed: the
-  // first one right of the others that is empty from top to bottom.
   var freshCols = {};
   ['booked', 'bookedOn'].forEach(function (key) {
     if (cols[key] >= 0) return;
@@ -1286,7 +1027,6 @@ function saveCapacityRows(entries, sheetIdOrUrl) {
 
   var lastRow = Math.max(sheet.getLastRow(), 1);
   var grid = lastRow >= 2 ? readBlock_(sheet, 2, 1, lastRow - 1, sheet.getMaxColumns()) : [];
-  // The period as the reader reports it: a row typed backwards is swapped.
   var describe = function (row) {
     var from = parseDateVal(pick_(row, cols.from));
     var to = parseDateVal(pick_(row, cols.to));
@@ -1321,8 +1061,6 @@ function saveCapacityRows(entries, sheetIdOrUrl) {
   if (nextRow - 1 > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), nextRow - 1 - sheet.getMaxRows());
 
   var result = writeCells_(sheet, cells);
-  // A date lands in a cell nobody formatted only on a new row or in a column
-  // the planner just created; anywhere else the sheet's own format stays.
   cells.forEach(function (c) {
     if (c.value instanceof Date && (c.isNew || freshCols[c.field])) {
       sheet.getRange(c.row, c.col).setNumberFormat('yyyy-mm-dd');
@@ -1337,11 +1075,6 @@ function saveCapacityRows(entries, sheetIdOrUrl) {
   };
 }
 
-/**
- * The first column right of the known ones that holds nothing at all, header
- * included, and is not part of a merged block - so a note written beside the
- * table is never written over. May be one past the sheet's last column.
- */
 function freeColumnRightOf_(sheet, cols) {
   var rightmost = -1;
   Object.keys(cols).forEach(function (key) { if (cols[key] > rightmost) rightmost = cols[key]; });
@@ -1363,14 +1096,6 @@ function freeColumnRightOf_(sheet, cols) {
   return maxCols;
 }
 
-/* ------------------------------------------------------------------ */
-/* Baseline                                                            */
-/* ------------------------------------------------------------------ */
-
-/**
- * The baseline tab's columns. The ref is appended rather than put first, so a
- * baseline captured before it existed reads exactly as it did.
- */
 var BASELINE_HEADER = ['Plan row', 'Track', 'Title', 'Start', 'End', 'Amount', 'Captured at', 'Ref'];
 var BASELINE_WIDTH = BASELINE_HEADER.length;
 
@@ -1381,15 +1106,6 @@ function writeBaselineHeader_(sheet) {
   sheet.getRange(1, 1, 1, BASELINE_WIDTH).setValues([BASELINE_HEADER]);
 }
 
-/**
- * Reads the optional `baseline` tab: the plan as it was committed, so drift
- * can be measured against it. Written by saveBaseline().
- * Row 1 is a header; A = plan row, B = track, C = title, D = start, E = end,
- * F = amount, G = captured at, H = ref.
- *
- * The row in A is where the deliverable was at capture time, which is not
- * necessarily where it is now - see resolveBaseline_.
- */
 function readBaseline_(ss) {
   var sheet = findSheet_(ss, SHEET_NAMES.BASELINE);
   if (!sheet || sheet.getLastRow() < 2) return { capturedAt: '', items: [] };
@@ -1419,16 +1135,6 @@ function readBaseline_(ss) {
   return { capturedAt: capturedAt, items: items };
 }
 
-/**
- * Points every baseline entry at the row its deliverable is on NOW.
- *
- * Insert a row in the plan tab by hand and every row below moves; a baseline
- * read by row number would then compare each deliverable with the one that
- * used to sit there. So each entry is found again by its ref (by its title for
- * a baseline captured before refs were stored). An entry whose deliverable
- * cannot be found any more keeps rowNum 0 and is flagged, which the drift view
- * counts as "no longer on the chart" - and two entries never claim one row.
- */
 function resolveBaseline_(baseline, index) {
   var claimed = {};
   baseline.items.forEach(function (item) {
@@ -1445,10 +1151,6 @@ function resolveBaseline_(baseline, index) {
   return baseline;
 }
 
-/**
- * Freezes the current plan into the `baseline` tab, creating it when missing.
- * Only dated rows are captured, since only those are drawn.
- */
 function saveBaseline(sheetIdOrUrl) {
   var ss = getSpreadsheet(sheetIdOrUrl);
   var planSheet = requirePlanSheet_(ss);
@@ -1499,14 +1201,6 @@ function saveBaseline(sheetIdOrUrl) {
   return { success: true, count: rows.length, capturedAt: formatDateISO(stamp), keptPrevious: keptPrevious };
 }
 
-/**
- * Adds rows to the baseline without touching the entries already there.
- *
- * This is what lets a deliverable created mid-flight join the commitment from
- * today, while everything captured earlier keeps the dates it was committed
- * to - re-capturing the whole plan would quietly adopt every slip that has
- * happened since, which is the opposite of what a baseline is for.
- */
 function addToBaseline(rowNums, sheetIdOrUrl) {
   var keys = (rowNums || []).filter(function (k) { return k !== null && k !== undefined && k !== ''; });
   if (!keys.length) return { success: true, added: 0 };
@@ -1515,8 +1209,6 @@ function addToBaseline(rowNums, sheetIdOrUrl) {
   var planSheet = requirePlanSheet_(ss);
   var cols = resolvePlanColumns_(planSheet);
   var index = buildRowIndex_(planSheet, cols);
-  // A bare number keeps its old contract: out of range is skipped, not fatal.
-  // A row key that names a deliverable nobody can find refuses, like any write.
   var wanted = [];
   keys.forEach(function (k) {
     if (k !== null && typeof k === 'object') {
@@ -1533,13 +1225,9 @@ function addToBaseline(rowNums, sheetIdOrUrl) {
     sheet = ss.insertSheet(SHEET_NAMES.BASELINE);
     writeBaselineHeader_(sheet);
   } else if (sheet.getMaxColumns() < BASELINE_WIDTH || cleanString_(sheet.getRange(1, BASELINE_WIDTH).getValue()) === '') {
-    // A tab written before refs were stored: give it the column, keep its rows.
     writeBaselineHeader_(sheet);
   }
 
-  // "Already in" is judged on where each entry's deliverable is now, not on
-  // the row it was captured at - otherwise a row inserted above would make a
-  // brand-new deliverable look committed.
   var already = {};
   resolveBaseline_(readBaseline_(ss), index).items.forEach(function (b) {
     if (!b.orphan) already[b.rowNum] = true;
@@ -1560,7 +1248,7 @@ function addToBaseline(rowNums, sheetIdOrUrl) {
     var end = parseDateVal(pick_(row, cols.end));
     if (!start || !end) return;
     if (end.getTime() < start.getTime()) { var sw = start; start = end; end = sw; }
-    already[rowNum] = true;   // the same deliverable asked for twice
+    already[rowNum] = true;
     rows.push([
       rowNum,
       cleanString_(pick_(row, cols.trackId) || pick_(row, cols.ref)),
@@ -1587,7 +1275,6 @@ function addToBaseline(rowNums, sheetIdOrUrl) {
   return { success: true, added: rows.length, capturedAt: formatDateISO(stamp) };
 }
 
-/** Removes the baseline so the chart stops drawing drift. */
 function clearBaseline(sheetIdOrUrl) {
   var ss = getSpreadsheet(sheetIdOrUrl);
   var sheet = findSheet_(ss, SHEET_NAMES.BASELINE);
@@ -1601,13 +1288,6 @@ function clearBaseline(sheetIdOrUrl) {
   return { success: true, keptPrevious: keptPrevious };
 }
 
-/**
- * Copies the baseline about to be replaced into a hidden `baseline-previous`
- * tab. A baseline is the one record of what was committed: Re-capture and
- * Clear used to destroy it in a single click, with nothing to go back to but
- * the sheet's version history. One level is kept - enough to undo a misclick.
- * Returns whether there was anything to keep.
- */
 function backupBaseline_(ss, baselineSheet) {
   if (!baselineSheet || baselineSheet.getLastRow() < 2) return false;
   var values = readBlock_(baselineSheet, 1, 1, baselineSheet.getLastRow(), BASELINE_WIDTH);
@@ -1615,7 +1295,6 @@ function backupBaseline_(ss, baselineSheet) {
   return true;
 }
 
-/** Replaces a baseline-shaped tab's content, creating (and hiding) it if asked. */
 function writeBaselineTab_(ss, name, values, hidden) {
   var sheet = findSheet_(ss, name);
   if (!sheet) sheet = ss.insertSheet(name);
@@ -1642,7 +1321,6 @@ function writeBaselineTab_(ss, name, values, hidden) {
   return sheet;
 }
 
-/** What the hidden previous baseline holds, for the planner to offer it back. */
 function readPreviousBaseline_(ss) {
   var sheet = findSheet_(ss, SHEET_NAMES.BASELINE_PREVIOUS);
   if (!sheet || sheet.getLastRow() < 2) return null;
@@ -1660,11 +1338,6 @@ function readPreviousBaseline_(ss) {
   return count ? { capturedAt: capturedAt, count: count } : null;
 }
 
-/**
- * Swaps the baseline with the previous one, so a Re-capture or a Clear made
- * by mistake can be taken back - and taking it back can itself be undone,
- * since the swap keeps the replaced one as the new previous.
- */
 function restorePreviousBaseline(sheetIdOrUrl) {
   var ss = getSpreadsheet(sheetIdOrUrl);
   var previous = findSheet_(ss, SHEET_NAMES.BASELINE_PREVIOUS);
@@ -1719,14 +1392,6 @@ function readGates_(ss) {
   return gates;
 }
 
-/* ------------------------------------------------------------------ */
-/* Writing                                                             */
-/* ------------------------------------------------------------------ */
-
-/**
- * Moves every task and gate date by `deltaDays`. Reads and writes each tab in
- * a single batched range so a large plan stays within the execution quota.
- */
 function shiftAllDates(deltaDays, sheetIdOrUrl) {
   var delta = Math.round(toNumber_(deltaDays));
   if (!delta) return { success: true, count: 0, gateCount: 0, deltaDays: 0, kept: 0 };
@@ -1736,9 +1401,6 @@ function shiftAllDates(deltaDays, sheetIdOrUrl) {
   var gateCount = 0;
   var kept = 0;
 
-  // A date computed by a formula is left to its formula: shifting the dates it
-  // is computed from moves it anyway, and replacing it with a value would
-  // break the chain the user built.
   var planSheet = findSheet_(ss, SHEET_NAMES.PLAN);
   if (planSheet && planSheet.getLastRow() >= 2) {
     var cols = resolvePlanColumns_(planSheet);
@@ -1759,7 +1421,6 @@ function shiftAllDates(deltaDays, sheetIdOrUrl) {
     kept += planResult.kept.length;
     cells.forEach(function (c) { taskRows[c.row] = true; });
     planResult.kept.forEach(function (k) {
-      // A row whose two dates are both formulas did not move by our hand.
       if (!cells.some(function (c) { return c.row === k.row && c.field !== k.field; })) delete taskRows[k.row];
     });
   }
@@ -1784,7 +1445,6 @@ function shiftAllDates(deltaDays, sheetIdOrUrl) {
   return { success: true, count: Object.keys(taskRows).length, gateCount: gateCount, deltaDays: delta, kept: kept };
 }
 
-
 function updateGateDate(sheetName, rowNum, dateStr, sheetIdOrUrl) {
   var ss = getSpreadsheet(sheetIdOrUrl);
   var name = String(sheetName || SHEET_NAMES.GATES_SYSTEM);
@@ -1803,10 +1463,6 @@ function updateGateDate(sheetName, rowNum, dateStr, sheetIdOrUrl) {
   };
 }
 
-/**
- * Updates the editable fields of one deliverable. `undefined` fields are left
- * untouched, so the UI can send a partial patch.
- */
 function updateTaskDetails(rowNum, title, trackId, stage, startStr, endStr, comment, sheetIdOrUrl) {
   return updateTaskFields(rowNum, {
     title: title,
@@ -1818,14 +1474,6 @@ function updateTaskDetails(rowNum, title, trackId, stage, startStr, endStr, comm
   }, sheetIdOrUrl);
 }
 
-/**
- * Writes an arbitrary set of fields of one deliverable. `fields` keys are the
- * logical column names (title, trackId, stage, amount, start, end, comment,
- * currency, unit); anything absent is left untouched.
- *
- * Cells are written in one batched range rather than one call per field, so a
- * full edit costs a single round trip.
- */
 function updateTaskFields(rowNum, fields, sheetIdOrUrl) {
   var ss = getSpreadsheet(sheetIdOrUrl);
   var planSheet = requirePlanSheet_(ss);
@@ -1848,7 +1496,6 @@ function updateTaskFields(rowNum, fields, sheetIdOrUrl) {
     }
     var value = patch[key];
     if (DATE_FIELDS[key]) {
-      // 'N/A' is how the planner parks a row, so it must survive as text.
       value = isBlankOrNA_(value) ? 'N/A' : coerceDateForCell_(value);
     } else if (NUMBER_FIELDS[key]) {
       value = toNumber_(value);
@@ -1870,12 +1517,6 @@ function updateTaskFields(rowNum, fields, sheetIdOrUrl) {
   };
 }
 
-/**
- * Writes fields on several deliverables at once: `updates` is
- * [{rowNum, fields}], each rowNum a plain number or a row key. Every row is
- * found before anything is written, and only the named cells are touched.
- * Used when one edit belongs to a whole line - its stage, for instance.
- */
 function updateTaskFieldsBatch(updates, sheetIdOrUrl) {
   var list = updates || [];
   if (!list.length) return { success: true, count: 0 };
@@ -1914,10 +1555,6 @@ function updateTaskFieldsBatch(updates, sheetIdOrUrl) {
   };
 }
 
-/**
- * Appends a deliverable to the plan sheet and returns the row it landed on,
- * which is the identity the planner uses from then on.
- */
 function addTask(fields, sheetIdOrUrl) {
   var ss = getSpreadsheet(sheetIdOrUrl);
   var planSheet = requirePlanSheet_(ss);
@@ -1955,12 +1592,6 @@ function addTask(fields, sheetIdOrUrl) {
   return { success: true, rowNum: row, missing: written.missing };
 }
 
-/**
- * Soft delete: the row stays, its dates become 'N/A'. The planner already
- * treats that as "parked", so the deliverable leaves the chart while its
- * title, effort and comment survive - and no row number shifts, which would
- * otherwise invalidate every identity the open clients hold.
- */
 function deleteTask(rowNum, sheetIdOrUrl) {
   var ss = getSpreadsheet(sheetIdOrUrl);
   var planSheet = requirePlanSheet_(ss);
@@ -1969,9 +1600,6 @@ function deleteTask(rowNum, sheetIdOrUrl) {
   var cols = resolvePlanColumns_(planSheet);
   requirePlanColumns_(cols);
 
-  // Parking a row means blanking both dates. A date computed by a formula
-  // would come straight back, and replacing the formula would destroy the
-  // user's own logic - so the row is refused whole rather than half parked.
   var computed = ['start', 'end'].filter(function (key) {
     return planSheet.getRange(row, cols[key] + 1).getFormulas()[0][0] !== '';
   });
@@ -1981,9 +1609,6 @@ function deleteTask(rowNum, sheetIdOrUrl) {
       'here. Nothing was changed: edit the formula in the sheet.');
   }
 
-  // The dates are about to become N/A. They used to survive only in the
-  // undo history of the page that removed them; a note on the cell keeps
-  // them in the sheet, where anyone can put them back.
   var startCell = planSheet.getRange(row, cols.start + 1);
   var was = [startCell.getValue(), planSheet.getRange(row, cols.end + 1).getValue()].map(function (v) {
     var d = parseDateVal(v);
@@ -2002,12 +1627,6 @@ function deleteTask(rowNum, sheetIdOrUrl) {
   return { success: true, rowNum: row, moved: located.moved, previous: { start: was[0], end: was[1] } };
 }
 
-/**
- * Applies many date changes at once. Used by the collision resolver, where a
- * cascade can move a dozen deliverables: one call instead of a dozen keeps it
- * inside the execution quota and makes the whole move atomic from the
- * client's point of view.
- */
 function updateTaskDatesBatch(updates, sheetIdOrUrl) {
   var list = updates || [];
   if (!list.length) return { success: true, count: 0 };
@@ -2017,8 +1636,6 @@ function updateTaskDatesBatch(updates, sheetIdOrUrl) {
   var cols = resolvePlanColumns_(planSheet);
   requirePlanColumns_(cols);
 
-  // Every row is found BEFORE anything is written, so a deliverable that can
-  // no longer be found stops the whole batch rather than half of it.
   var index = buildRowIndex_(planSheet, cols);
   var moved = 0;
   var cells = [];
@@ -2031,8 +1648,6 @@ function updateTaskDatesBatch(updates, sheetIdOrUrl) {
     if (u.end !== undefined) cells.push({ row: located.row, col: cols.end + 1, value: coerceDateForCell_(u.end), field: 'end' });
   });
 
-  // Only the cells of the rows being moved are written - never the block
-  // between them, which used to flatten the formulas of every row in between.
   var result = writeCells_(planSheet, cells);
   SpreadsheetApp.flush();
   return {
@@ -2045,25 +1660,6 @@ function updateTaskDates(rowNum, startStr, endStr, sheetIdOrUrl) {
   return updateTaskFields(rowNum, { start: startStr, end: endStr }, sheetIdOrUrl);
 }
 
-/* ------------------------------------------------------------------ */
-/* Writing cells                                                       */
-/* ------------------------------------------------------------------ */
-
-/**
- * Writes exactly the cells given, and nothing else.
- *
- * Two rules, both learnt the hard way. Never read a block and write it back:
- * that rewrites every cell in between with its current value, which flattens
- * any formula sitting there - an edited title and start date used to erase
- * the Amount formula between them, and a batch moving rows 2 and 10 the date
- * formulas of rows 3 to 9. And never write over a formula: it is the user's
- * way of saying where a value comes from, so the cell is left alone and
- * reported back, and whatever it computes is what the chart will show.
- *
- * `cells` is [{row, col, value, field}] (1-based). Adjacent cells are grouped
- * into runs, so a typical edit still costs one or two calls.
- * Returns {written, kept}, `kept` being the cells left to their formula.
- */
 function writeCells_(sheet, cells) {
   var maxRows = sheet.getMaxRows();
   var maxCols = sheet.getMaxColumns();
@@ -2077,7 +1673,6 @@ function writeCells_(sheet, cells) {
     minRow = Math.min(minRow, c.row); maxRow = Math.max(maxRow, c.row);
     minCol = Math.min(minCol, c.col); maxCol = Math.max(maxCol, c.col);
   });
-  // Reading formulas is harmless, so one read over the whole box is fine.
   var formulas = sheet.getRange(minRow, minCol, maxRow - minRow + 1, maxCol - minCol + 1).getFormulas();
 
   var kept = [];
@@ -2087,8 +1682,6 @@ function writeCells_(sheet, cells) {
     else toWrite.push(c);
   });
 
-  // Runs along a row, then identical runs on consecutive rows stacked into a
-  // block - so moving five neighbouring rows is still a single call.
   toWrite.sort(function (a, b) { return (a.row - b.row) || (a.col - b.col); });
   var runs = [];
   toWrite.forEach(function (c) {
@@ -2112,12 +1705,6 @@ function writeCells_(sheet, cells) {
   return { written: toWrite.length, kept: kept };
 }
 
-/**
- * Finds a tab by name, forgiving what a person cannot see or does not think
- * of as a difference: case, spaces, hyphens, underscores. "plan " with a
- * trailing space, "Plan" or "Gates System" for gates-system used to read as a
- * missing tab - for the gates, without a word. An exact match still wins.
- */
 function findSheet_(ss, name) {
   var exact = ss.getSheetByName(name);
   if (exact) return exact;
@@ -2146,29 +1733,12 @@ function requirePlanRow_(planSheet, rowNum) {
   return row;
 }
 
-/* ------------------------------------------------------------------ */
-/* Finding a deliverable's row                                         */
-/* ------------------------------------------------------------------ */
-
-/**
- * A row number says where a deliverable WAS when somebody last read the sheet.
- * Insert or delete a row in Google Sheets and every row below it moves, so a
- * number alone would write onto the wrong deliverable, and pin a baseline on
- * the wrong one. The Ref is what identifies a deliverable; the title backs it
- * up for rows that have none.
- *
- * Every write therefore accepts a "row key": a plain number, trusted as-is the
- * way the original functions were always called, or {row, ref, title}, which
- * is checked against the sheet and found again if the row has moved.
- */
 var ROW_LOST_MARKER = '[row-lost] ';
 
-/** Titles are compared the way the planner shows them: trimmed, brackets dropped. */
 function normTitle_(value) {
   return cleanString_(value).replace(/[\[\]]/g, '');
 }
 
-/** Ref and title of every plan row, from rows already read (row 2 first). */
 function indexPlanRows_(rows, cols) {
   var index = { byRef: {}, byTitle: {}, refAt: {}, titleAt: {} };
   (rows || []).forEach(function (row, i) {
@@ -2190,16 +1760,6 @@ function buildRowIndex_(planSheet, cols) {
   return indexPlanRows_(readBlock_(planSheet, 2, 1, last - 1, width), cols);
 }
 
-/**
- * Where a deliverable is now, or null when it cannot be found.
- *
- * The ref decides when there is one. Without a ref the title stands in: the
- * row is kept if it still carries that title, else the one row that does is
- * taken. Two ref-less rows with the same title cannot be told apart by
- * anything - that case behaves as it always did, which is why every
- * deliverable should have a ref, and why the planner gives one to anything it
- * creates.
- */
 function locateRow_(index, key) {
   if (key === null || typeof key !== 'object') {
     return { row: Math.round(toNumber_(key)), moved: false };
@@ -2217,8 +1777,6 @@ function locateRow_(index, key) {
       var sameTitle = byRef.filter(function (r) { return index.titleAt[r] === title; });
       return sameTitle.length === 1 ? at(sameTitle[0]) : null;
     }
-    // The ref is nowhere in the sheet - edited by hand, most likely - so the
-    // title is all that is left to go on.
   }
   if (!title) return ref ? null : at(row);
   if (index.titleAt[row] === title) return at(row);
@@ -2226,7 +1784,6 @@ function locateRow_(index, key) {
   return byTitle.length === 1 ? at(byTitle[0]) : null;
 }
 
-/** Resolves a row key to the row to write, or refuses with nothing written. */
 function resolvePlanRow_(planSheet, key, index) {
   if (key === null || typeof key !== 'object') {
     return { row: requirePlanRow_(planSheet, key), moved: false };
@@ -2242,24 +1799,11 @@ function resolvePlanRow_(planSheet, key, index) {
   return { row: requirePlanRow_(planSheet, found.row), moved: found.moved };
 }
 
-/**
- * Writes real Date values rather than text, so the cell keeps its number
- * format and reads back as a Date. Unparseable input is written verbatim.
- */
 function coerceDateForCell_(value) {
   var parsed = parseDateVal(value);
   return parsed ? parsed : value;
 }
 
-/* ------------------------------------------------------------------ */
-/* Portfolio: several development plans at once                        */
-/* ------------------------------------------------------------------ */
-
-/**
- * The registry of plans the portfolio page aggregates, kept in script
- * properties so it is shared by everyone opening the web app rather than
- * living in one person's browser. Each entry is {id, url, person, subject}.
- */
 function getPortfolioPlans() {
   try {
     var raw = PropertiesService.getScriptProperties().getProperty(PORTFOLIO_PROPERTY);
@@ -2277,12 +1821,6 @@ function savePortfolioPlans(plans) {
   return { success: true, plans: list };
 }
 
-/**
- * One shape for a registry entry, whether it arrives from the live registry
- * or out of a saved configuration. `unit` is the department the person
- * belongs to, which is what lets the portfolio narrow a plan down to that
- * person's own deliverables instead of everything their sheet tracks.
- */
 function normalizePlanRegistry_(plans) {
   return (plans || []).filter(function (p) {
     return p && cleanString_(p.url) !== '';
@@ -2297,16 +1835,6 @@ function normalizePlanRegistry_(plans) {
   });
 }
 
-/* ------------------------------------------------------------------ */
-/* Saved portfolio configurations                                      */
-/* ------------------------------------------------------------------ */
-
-/**
- * A configuration is a named set of plans. They live in script properties
- * next to the registry, so they follow the person to whatever browser they
- * open the web app from - which a browser-local list could not do - and a
- * team shares the same shortlist.
- */
 function getPortfolioConfigs() {
   try {
     var raw = PropertiesService.getScriptProperties().getProperty(PORTFOLIO_CONFIGS_PROPERTY);
@@ -2327,7 +1855,6 @@ function getPortfolioConfigs() {
   }
 }
 
-/** Creates or replaces one configuration. Names are unique, case-insensitively. */
 function savePortfolioConfig(name, plans) {
   var label = cleanString_(name);
   if (label === '') throw new Error('A configuration needs a name.');
@@ -2356,8 +1883,6 @@ function renamePortfolioConfig(oldName, newName) {
   if (to === '') throw new Error('A configuration needs a name.');
   var found = false;
   var list = getPortfolioConfigs().filter(function (c) {
-    // Drop anything already sitting on the new name, so a rename cannot
-    // leave two configurations the page would show as the same one.
     if (c.name.toLowerCase() === to.toLowerCase() && c.name.toLowerCase() !== from) return false;
     return true;
   }).map(function (c) {
@@ -2381,17 +1906,10 @@ function writePortfolioConfigs_(list) {
   return sorted;
 }
 
-/** Registry and saved configurations in one round trip, for page load. */
 function getPortfolioBootstrap() {
   return { plans: getPortfolioPlans(), configs: getPortfolioConfigs() };
 }
 
-/**
- * Reads every registered plan and returns them side by side for the portfolio
- * view. A plan that cannot be opened - renamed, moved, or simply not shared
- * with whoever is looking - comes back with its error rather than sinking the
- * whole page, because a portfolio is most useful when one plan is broken.
- */
 function getPortfolioData(plansOverride) {
   var plans = (plansOverride && plansOverride.length) ? plansOverride : getPortfolioPlans();
   var out = [];
@@ -2435,16 +1953,6 @@ function getPortfolioData(plansOverride) {
   return { plans: out, readAt: formatDateISO(new Date()) };
 }
 
-/* ------------------------------------------------------------------ */
-/* Date & value helpers                                                */
-/* ------------------------------------------------------------------ */
-
-/**
- * Accepts Date objects, spreadsheet serial numbers, ISO strings and
- * day/month/year or month/day/year text. Always returns a local-midnight Date
- * (or null), so day arithmetic never drifts across DST.
- */
-/** French month names and their usual abbreviations, as zero-based months. */
 var FRENCH_MONTHS = {
   'janvier': 0, 'janv': 0,
   'février': 1, 'fevrier': 1, 'févr': 1, 'fevr': 1, 'fév': 1, 'fev': 1,
@@ -2469,7 +1977,6 @@ function parseDateVal(val) {
 
   if (typeof val === 'number') {
     if (!isFinite(val)) return null;
-    // Small numbers are spreadsheet serials; very large ones are ms epochs.
     if (Math.abs(val) < 400000) {
       var serial = new Date(SHEETS_EPOCH_UTC + Math.round(val) * MS_PER_DAY);
       return isNaN(serial.getTime())
@@ -2487,9 +1994,6 @@ function parseDateVal(val) {
     var iso = str.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
     if (iso) return makeDate_(+iso[1], +iso[2] - 1, +iso[3]);
 
-    // "5 avril 2026", "1er janv. 2027": the fallback below only knows English
-    // month names, and understood French ones only where the two languages
-    // share a beginning - janvier, mars, octobre - silently skipping the rest.
     var fr = str.toLowerCase().match(/^(\d{1,2})(?:er)?\s+([a-zéèêëûüôîïàâç]+)\.?\s+(\d{2,4})$/);
     if (fr && FRENCH_MONTHS.hasOwnProperty(fr[2])) {
       return makeDate_(expandYear_(+fr[3]), FRENCH_MONTHS[fr[2]], +fr[1]);
@@ -2501,7 +2005,6 @@ function parseDateVal(val) {
       var p2 = parseInt(parts[1], 10);
       var p3 = parseInt(parts[2], 10);
       if (!isNaN(p1) && !isNaN(p2) && !isNaN(p3)) {
-        // Day-first unless the first field cannot be a day.
         if (p1 > 12 || p2 <= 12) return makeDate_(expandYear_(p3), p2 - 1, p1);
         return makeDate_(expandYear_(p3), p1 - 1, p2);
       }
@@ -2517,7 +2020,6 @@ function parseDateVal(val) {
 function makeDate_(year, monthIdx, day) {
   var d = new Date(year, monthIdx, day);
   if (isNaN(d.getTime())) return null;
-  // Reject overflow such as 31/02 silently rolling into March.
   if (d.getFullYear() !== year || d.getMonth() !== monthIdx || d.getDate() !== day) return null;
   return d;
 }
@@ -2572,7 +2074,6 @@ function cleanString_(value) {
 function toNumber_(value) {
   if (typeof value === 'number') return isFinite(value) ? value : 0;
   if (value === null || value === undefined) return 0;
-  // Tolerate "1 234,50", "1,234.50" and "€ 1234".
   var str = String(value).replace(/[^\d.,\-]/g, '').replace(/\s/g, '');
   if (str === '') return 0;
   if (str.indexOf(',') !== -1 && str.indexOf('.') !== -1) {

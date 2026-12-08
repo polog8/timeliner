@@ -19,10 +19,9 @@
       --row-height: 30px;
       --header-height: 105px;
       --today-color: #0f766e;
-      /* Gate type colours */
-      --gate-sys-color: #dc2626;     /* System review gate    */
-      --gate-hc-rev-color: #7c3aed;  /* H/C review gate       */
-      --gate-hc-mat-color: #ea580c;  /* H/C maturity gate     */
+      --gate-sys-color: #dc2626;
+      --gate-hc-rev-color: #7c3aed;
+      --gate-hc-mat-color: #ea580c;
     }
 
     * { box-sizing: border-box; }
@@ -45,16 +44,12 @@
     button { font-family: inherit; cursor: pointer; }
     :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 1px; }
 
-    /* ---------------- Status indicator ---------------- */
     .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; flex: none; }
     .status-dot.connected { background: #10b981; }
     .status-dot.syncing { background: #f59e0b; animation: pulse-dot 1s infinite; }
     .status-dot.error { background: #ef4444; }
     @keyframes pulse-dot { 50% { opacity: 0.35; } }
 
-    /* ---------------- Hours tracking strip ----------------
-       Styled here rather than with utility classes, so it reads the same
-       whatever the stylesheet CDN does. */
     .tracking-strip { display: flex; align-items: center; gap: 16px; padding: 6px 16px; background: #ffffff;
       border-bottom: 1px solid #e2e8f0; font-size: 11px; color: #334155; flex-shrink: 0; flex-wrap: wrap; z-index: 19; }
     .tracking-strip .ts-head { display: flex; flex-direction: column; line-height: 1.25; min-width: 86px; }
@@ -96,7 +91,6 @@
       padding: 3px 8px; font-weight: 700; font-size: 11px; }
     .tracking-strip .ts-btn:hover { background: #e2e8f0; }
 
-    /* ---------------- Canvas shell ---------------- */
     #viewport { flex: 1; display: flex; overflow: hidden; position: relative; }
     #canvas-container { flex: 1; overflow: auto; position: relative; background: #ffffff; scroll-behavior: auto; }
     #canvas-inner { position: relative; min-height: 100%; }
@@ -107,7 +101,6 @@
       background: rgba(255, 255, 255, 0.92); text-align: center; padding: 24px;
     }
 
-    /* ---------------- 3-tier timeline header ---------------- */
     #timeline-header {
       height: var(--header-height);
       background: #f8fafc;
@@ -138,7 +131,6 @@
     .summary-block .mh-tag { font-weight: 600; color: #475569; background: rgba(255, 255, 255, 0.75); padding: 1px 3px; border-radius: 3px; white-space: nowrap; }
     .summary-block.over-capacity .fte-tag { color: #b91c1c; background: rgba(254, 226, 226, 0.95); }
 
-    /* ---------------- Background grid ---------------- */
     #grid-bg-layer { position: absolute; top: var(--header-height); bottom: 0; left: 0; right: 0; pointer-events: none; z-index: 1; }
     .year-bg-band { position: absolute; top: 0; bottom: 0; pointer-events: none; }
     .year-bg-even { background-color: rgba(241, 245, 249, 0.45); }
@@ -146,7 +138,6 @@
     .month-line { position: absolute; top: 0; bottom: 0; border-left: 1px dashed #cbd5e1; width: 1px; pointer-events: none; }
     .quarter-line { border-left: 1px solid #cbd5e1; }
 
-    /* ---------------- Today marker ---------------- */
     #today-marker { position: absolute; top: 0; bottom: 0; width: 0; z-index: 14; pointer-events: none; }
     #today-marker .today-line { position: absolute; top: var(--header-height); bottom: 0; border-left: 2px solid var(--today-color); opacity: 0.55; }
     #today-marker .today-flag {
@@ -157,7 +148,6 @@
       box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
     }
 
-    /* ---------------- Gates ---------------- */
     #gates-layer { position: absolute; top: 0; bottom: 0; left: 0; right: 0; pointer-events: none; z-index: 20; }
     .gate-container { position: absolute; top: 0; bottom: 0; width: 0; pointer-events: none; }
     .gate-line { position: absolute; top: var(--header-height); bottom: 0; width: 2px; }
@@ -179,11 +169,9 @@
     .gate-pointer.hc_maturity { border-top: 6px solid var(--gate-hc-mat-color); }
     body.hide-gates #gates-layer { display: none; }
 
-    /* ---------------- Rows, stages, tracks ---------------- */
     #rows-layer { position: relative; margin-top: var(--header-height); z-index: 2; padding-bottom: 120px; }
     .grid-row { height: var(--row-height); border-bottom: 1px solid rgba(203, 213, 225, 0.4); position: relative; transition: background-color 0.15s; }
     .grid-row.is-dim { opacity: 0.45; }
-    /* Row the pointer is over while a bar is being dragged vertically. */
     .grid-row.drop-target { box-shadow: inset 0 0 0 2px #2563eb; background-image: linear-gradient(rgba(37, 99, 235, 0.08), rgba(37, 99, 235, 0.08)); }
     body.dragging-task .task-bar { pointer-events: none; }
     body.dragging-task .task-outside-label { opacity: 0.35; }
@@ -248,8 +236,6 @@
       text-overflow: ellipsis;
       pointer-events: none;
       box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
-      /* The label is sticky, so it would sit permanently on top of whichever
-         bar is at the left edge. Reveal it on hover instead. */
       opacity: 0;
       transition: opacity 0.12s;
     }
@@ -257,7 +243,6 @@
     .track-label .unit-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
     body:not(.show-track-labels) .track-label { display: none; }
 
-    /* ---------------- Task bars ---------------- */
     .task-bar {
       position: absolute;
       top: 4px;
@@ -285,10 +270,6 @@
       background: rgba(15, 23, 42, 0.12);
       pointer-events: none;
     }
-    /* Progress actually booked against a deliverable, drawn inside the bar so
-       it reads against the planned width rather than next to it. */
-    /* The fill's colour is set per bar, in the direction that keeps the bar's
-       own text readable on it - a flat white veil used to wash the label out. */
     .task-progress {
       position: absolute; left: 0; top: 0; bottom: 0;
       border-right: 1px solid rgba(15, 23, 42, 0.35);
@@ -297,7 +278,6 @@
     .task-progress.over { border-right-color: #7f1d1d; }
     body:not(.show-progress) .task-progress { display: none; }
 
-    /* Drop line shown when a drag hovers the seam between two tracks. */
     .track-seam {
       position: absolute; left: 0; right: 0; height: 0;
       border-top: 3px dashed #2563eb;
@@ -336,8 +316,6 @@
       100% { box-shadow: 0 0 0 0px rgba(239, 68, 68, 0); }
     }
 
-    /* Where the deliverable sat when the baseline was captured. Drawn behind
-       the live bar, hollow, so the drift is the gap between the two. */
     .baseline-ghost {
       position: absolute;
       top: 2px;
@@ -352,15 +330,9 @@
     .baseline-ghost.early { border-color: #059669; background: repeating-linear-gradient(45deg, rgba(5,150,105,.10), rgba(5,150,105,.10) 4px, transparent 4px, transparent 8px); }
     body:not(.show-baseline) .baseline-ghost { display: none; }
 
-    /* Positioned, so the label paints ABOVE the booked-effort fill. An absolute
-       sibling otherwise paints over in-flow text, which is why the fill used to
-       be a translucent veil and the label had to be read through it. */
     .task-title { position: relative; z-index: 1; padding: 0 6px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; pointer-events: none; flex: 1; min-width: 0; }
     .task-amount { position: relative; z-index: 1; padding: 0 6px 0 0; font-size: 9px; font-weight: 800; opacity: 0.92; white-space: nowrap; pointer-events: none; flex: none; }
 
-    /* Label for a bar too narrow to hold its own text. It sits in the row next
-       to the bar rather than inside it, so the coloured area keeps encoding the
-       duration and nothing is truncated. */
     .task-outside-label {
       position: absolute;
       top: 4px;
@@ -387,9 +359,6 @@
       border-left-width: 1px;
       border-right-width: 3px;
     }
-    /* On a crowded track two labels can compete for the same gap. Hovering or
-       focusing a bar lifts its own label clear of the others. The label always
-       follows its bar in the DOM, which is what makes this selector work. */
     .task-bar:hover + .task-outside-label,
     .task-bar:focus + .task-outside-label {
       z-index: 20;
@@ -401,15 +370,11 @@
     .task-outside-label.search-dim { opacity: 0.2; }
     .task-outside-label.search-hit { box-shadow: 0 0 0 2px #f59e0b, 0 1px 3px rgba(15, 23, 42, 0.12); z-index: 7; }
     .resize-handle { width: 8px; height: 100%; cursor: ew-resize; display: flex; align-items: center; justify-content: center; opacity: 0.5; transition: opacity 0.15s; flex: none; }
-    /* On a narrow bar full-width handles would leave nowhere to grab for a
-       move, so they shrink; below ~16px they go away entirely and the whole
-       bar becomes a drag target. Resizing such a bar is done in the editor. */
     .task-bar.narrow .resize-handle { width: 4px; }
     .task-bar.no-handles .resize-handle { display: none; }
     .resize-handle:hover { opacity: 1; background: rgba(255, 255, 255, 0.3); }
     .resize-handle::after { content: ''; width: 2px; height: 10px; background: currentColor; border-radius: 1px; }
 
-    /* ---------------- Floating UI ---------------- */
     #tooltip {
       position: absolute; display: none; background: #0f172a; color: white;
       padding: 8px 12px; border-radius: 6px; font-size: 11px; z-index: 100;
@@ -439,12 +404,10 @@
     .toast.error { background: #7f1d1d; border-color: #b91c1c; }
     .toast.success { background: #064e3b; border-color: #047857; }
 
-    /* ---------------- Read-only lockdown ---------------- */
     body.readonly-mode .task-bar { cursor: default !important; }
     body.readonly-mode .resize-handle { display: none !important; }
     body.readonly-mode .gate-header { cursor: default !important; }
 
-    /* ---------------- Summary tables ---------------- */
     .summary-table th, .summary-table td { white-space: nowrap; }
     .summary-panel-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
     .summary-panel-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 5px; }
@@ -458,7 +421,6 @@
 </head>
 <body class="readonly-mode show-track-labels">
 
-  <!-- ================= Top bar ================= -->
   <div id="navbar" class="h-14 bg-white border-b border-slate-200 flex items-center justify-between gap-3 px-4 z-30 shadow-sm shrink-0">
     <div class="flex items-center gap-3 min-w-0">
       <div class="w-8 h-8 bg-blue-600 text-white rounded-lg flex items-center justify-center font-bold text-base shadow-sm shrink-0">📊</div>
@@ -642,7 +604,6 @@
     </div>
   </div>
 
-  <!-- ================= Unit filter ================= -->
   <div id="unit-filter-bar" class="bg-white border-b border-slate-200 px-4 py-1.5 flex items-center justify-between gap-3 text-xs select-none z-20 shrink-0">
     <div class="flex items-center gap-2 flex-wrap overflow-hidden">
       <span class="font-bold text-slate-800 uppercase tracking-wider text-[10px] shrink-0">Units:</span>
@@ -656,7 +617,6 @@
     </div>
   </div>
 
-  <!-- ================= Legend ================= -->
   <div id="legend-bar" class="bg-slate-100 border-b border-slate-200 px-4 py-1.5 flex items-center justify-between text-[11px] font-medium text-slate-700 select-none z-20 shrink-0">
     <div class="flex items-center gap-4 flex-wrap">
       <span class="font-bold text-slate-800 uppercase tracking-wider text-[10px]">Legend:</span>
@@ -699,10 +659,8 @@
     </div>
   </div>
 
-  <!-- ================= Hours tracking ================= -->
   <div id="tracking-strip" class="tracking-strip hidden" role="region" aria-label="Hours tracking"></div>
 
-  <!-- ================= Connect sheet modal ================= -->
   <div id="gsheet-modal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="gsheet-modal-title">
     <div class="bg-white rounded-xl w-[480px] max-w-[90vw] p-5 shadow-2xl border border-slate-200">
       <div class="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -733,7 +691,6 @@
     </div>
   </div>
 
-  <!-- ================= Task editor modal ================= -->
   <div id="task-modal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="task-modal-title">
     <div class="bg-white rounded-xl w-[520px] max-w-[92vw] p-5 shadow-2xl border border-slate-200">
       <div class="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -814,7 +771,6 @@
     </div>
   </div>
 
-  <!-- ================= Timesheet ================= -->
   <div id="checks-modal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="checks-title">
     <div class="bg-white rounded-xl w-[760px] max-w-[94vw] max-h-[85vh] flex flex-col p-5 shadow-2xl border border-slate-200">
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
@@ -888,7 +844,6 @@
     </div>
   </div>
 
-  <!-- ================= Collision resolver ================= -->
   <div id="resolve-modal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="resolve-modal-title">
     <div class="bg-white rounded-xl w-[720px] max-w-[94vw] max-h-[85vh] flex flex-col p-5 shadow-2xl border border-slate-200">
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
@@ -903,7 +858,6 @@
     </div>
   </div>
 
-  <!-- ================= Canvas ================= -->
   <div id="viewport">
     <div id="canvas-container">
       <div id="canvas-inner">
@@ -926,7 +880,6 @@
   <div id="drag-hud"></div>
   <div id="toast-stack" aria-live="polite"></div>
 
-  <!-- ================= Summary panel ================= -->
   <div id="summary-backdrop" class="fixed inset-0 bg-slate-900/40 z-40 hidden opacity-0 transition-opacity duration-300" onclick="toggleSummaryPanel(false)"></div>
   <div id="summary-panel" class="fixed top-0 right-0 h-full w-[1420px] max-w-[97vw] bg-white z-50 shadow-2xl border-l border-slate-200 transform translate-x-full transition-transform duration-300 ease-in-out flex flex-col" role="dialog" aria-modal="true" aria-labelledby="summary-panel-title">
     <div class="h-11 px-4 border-b border-slate-200 flex items-center justify-between bg-slate-100 shrink-0">
@@ -963,19 +916,15 @@
   (function () {
     'use strict';
 
-    /* ================================================================
-     * Constants
-     * ================================================================ */
-
     var MS_PER_DAY = 86400000;
-    var HOURS_PER_FTE_YEAR = 1580;              // 1580 h / yr = 1 FTE
+    var HOURS_PER_FTE_YEAR = 1580;
     var HOURS_PER_FTE_MONTH = HOURS_PER_FTE_YEAR / 12;
-    var ROUNDING_EPSILON = 0.4;                 // below this a cell reads as empty
+    var ROUNDING_EPSILON = 0.4;
     var STORAGE_PREFIX = 'gantt_';
     var MAX_HISTORY = 50;
-    var TRACK_ORDER_STEP = 10;                  // same step the sheet's tracks tab uses
-    var CAPACITY_FTE_BELOW = 50;                // a capacity figure under this is FTE, else hours
-    var TRACKING_TOLERANCE = 0.05;              // within 5 % of the estimate is "on track"
+    var TRACK_ORDER_STEP = 10;
+    var CAPACITY_FTE_BELOW = 50;
+    var TRACKING_TOLERANCE = 0.05;
 
     var GATE_LABELS = {
       sys_review: 'System Review Gate',
@@ -1005,10 +954,6 @@
       { bg: 'bg-slate-100',  text: 'text-slate-700',   border: 'border-slate-300',   dot: '#64748b' }
     ];
 
-    /* ================================================================
-     * Application state
-     * ================================================================ */
-
     var state = {
       dayWidth: 1.0,
       minDate: null,
@@ -1030,13 +975,10 @@
       summaryPanelOpen: false,
       summaryViewMode: 'units',
       connectedSheetId: '',
-      /** false once we fall back to the read-only GViz path. */
       canWrite: true,
       lastSummary: null,
       history: [],
       future: [],
-      /* Auto-refresh. `seconds` of 0 means off. The guards below keep a poll
-         from landing in the middle of something the user is doing. */
       capacity: [],
       baseline: { capturedAt: '', items: [] },
       baselineIndex: {},
@@ -1054,17 +996,10 @@
       autoRefreshTimer: null,
       fetchInFlight: false,
       pendingWrites: 0,
-      /* Bumped every time a write is issued. A poll records it when the read
-         leaves and compares on the way back: if it changed, the answer
-         describes a sheet from before the edit and must be thrown away. */
       writeEpoch: 0,
       interacting: false,
       lastRefreshAt: null
     };
-
-    /* ================================================================
-     * Small utilities
-     * ================================================================ */
 
     function $(id) { return document.getElementById(id); }
 
@@ -1078,7 +1013,6 @@
         .replace(/'/g, '&#39;');
     }
 
-    /** localStorage is unavailable in some sandboxed iframes — never let it throw. */
     function storageGet(key, fallback) {
       try {
         var val = window.localStorage.getItem(STORAGE_PREFIX + key);
@@ -1091,11 +1025,11 @@
     function storageSet(key, value) {
       try {
         window.localStorage.setItem(STORAGE_PREFIX + key, String(value));
-      } catch (err) { /* private mode or sandboxed iframe — preferences just won't persist */ }
+      } catch (err) {   }
     }
 
     function storageRemove(key) {
-      try { window.localStorage.removeItem(STORAGE_PREFIX + key); } catch (err) { /* ignore */ }
+      try { window.localStorage.removeItem(STORAGE_PREFIX + key); } catch (err) {   }
     }
 
     function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
@@ -1103,15 +1037,6 @@
     function formatNumber(value) {
       return Math.round(value).toLocaleString();
     }
-
-    /* ----------------------------------------------------------------
-     * Date helpers.
-     *
-     * Every date in `state` is a LOCAL-midnight Date. Day arithmetic goes
-     * through UTC day numbers so it never drifts across a DST boundary, and
-     * ISO formatting is done by hand — `toISOString()` would convert to UTC
-     * and silently move the date to the previous day east of Greenwich.
-     * ---------------------------------------------------------------- */
 
     function toDayNum(d) {
       return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / MS_PER_DAY);
@@ -1122,7 +1047,6 @@
       return new Date(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate());
     }
 
-    /** Inclusive day span between two dates: same day = 1. */
     function daysBetween(a, b) { return toDayNum(b) - toDayNum(a); }
     function spanDays(a, b) { return Math.max(1, daysBetween(a, b) + 1); }
 
@@ -1164,10 +1088,6 @@
       return d.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' });
     }
 
-    /* ================================================================
-     * Status, toasts
-     * ================================================================ */
-
     function updateStatus(text, type) {
       var textEl = $('status-text');
       if (textEl) textEl.innerText = text;
@@ -1185,7 +1105,6 @@
       toast.className = 'toast' + (kind ? ' ' + kind : '');
       toast.innerText = msg;
       stack.appendChild(toast);
-      // Force a reflow so the entry transition actually runs.
       void toast.offsetWidth;
       toast.classList.add('show');
       setTimeout(function () {
@@ -1196,33 +1115,16 @@
       }, kind === 'error' ? 5000 : 2800);
     }
 
-    /* ================================================================
-     * Backend bridge
-     * ================================================================ */
-
-    /** True when running inside Apps Script with a callable server side. */
     function hasBackend() {
       return typeof google !== 'undefined' && !!google.script && !!google.script.run;
     }
 
-    /**
-     * Calls an Apps Script function, or resolves the demo fallback when the
-     * page is opened outside Apps Script.
-     */
-    /**
-     * Names a deliverable for a write: where it was when the sheet was last
-     * read, plus what it is. Somebody may have inserted or deleted rows in the
-     * sheet since, and then the row number alone would hit the wrong line; the
-     * backend checks the ref (the title, for a row with no ref) and finds the
-     * deliverable again, or refuses with nothing written.
-     */
     function rowKey(task, inSheet) {
       var src = inSheet || {};
       var title = src.title !== undefined ? src.title : task.title;
       return {
         row: task.rowNum,
         ref: String((src.ref !== undefined ? src.ref : task.ref) || ''),
-        // "(untitled)" is how an empty cell is shown, not what the cell holds.
         title: title === '(untitled)' ? '' : String(title || '')
       };
     }
@@ -1230,9 +1132,6 @@
     var ROW_LOST_MARKER = '[row-lost] ';
 
     function callBackend(fnName, args, onSuccess, onFailure) {
-      // Every write goes through here, so this is where a poll learns both that
-      // it must wait, and that any answer already in flight is now stale - and
-      // where every write learns whether the sheet's rows moved under it.
       state.pendingWrites++;
       state.writeEpoch++;
       var done = function (handler, failed) {
@@ -1263,12 +1162,6 @@
       runner[fnName].apply(runner, args);
     }
 
-    /**
-     * Rows were inserted or deleted in the sheet since this view read it. The
-     * write that noticed has already landed on the right row (or been refused);
-     * the view itself still holds the old row numbers, so it re-reads the sheet
-     * once the writes in flight have settled - whatever the auto-refresh says.
-     */
     var rowsMovedTimer = null;
     function rowsMovedUnderUs(lost) {
       reloadFromSheetSoon(lost
@@ -1277,7 +1170,6 @@
         lost ? 'error' : 'success');
     }
 
-    /** Says why the chart is about to re-read the sheet, once, then re-reads it. */
     function reloadFromSheetSoon(message, kind) {
       if (!rowsMovedTimer && message) showFloatingToast(message, kind);
       clearTimeout(rowsMovedTimer);
@@ -1290,11 +1182,6 @@
       unit: 'unit', currency: 'currency', date: 'gate date'
     };
 
-    /**
-     * The sheet computes some of these cells with formulas, so it kept them:
-     * a formula is the person's own logic and the planner never overwrites
-     * one. The chart re-reads the sheet to show what the formulas now give.
-     */
     function formulasKept(kept) {
       var fields = [];
       kept.forEach(function (k) {
@@ -1310,7 +1197,6 @@
         missing.map(function (k) { return FIELD_NAMES[k] || k; }).join(', ') + ' column.', 'error');
     }
 
-    /** Whether the plan tab has a column for this field (unknown means yes). */
     function hasColumn(field) {
       return !state.columns || !!state.columns[field];
     }
@@ -1335,16 +1221,11 @@
         .getPlannerData(state.connectedSheetId);
     }
 
-    /** Writes are impossible over the read-only GViz fallback. */
     function ensureWritable() {
       if (state.canWrite) return true;
       showFloatingToast('This sheet is loaded in read-only preview mode; changes cannot be saved.', 'error');
       return false;
     }
-
-    /* ================================================================
-     * Loading data
-     * ================================================================ */
 
     function initPlanner(retryCount) {
       retryCount = typeof retryCount === 'number' ? retryCount : 0;
@@ -1360,10 +1241,8 @@
           .withFailureHandler(function (err) {
             console.warn('Backend call failed (attempt ' + (retryCount + 1) + '):', err);
             if (retryCount < 2) {
-              // Transient Apps Script hiccup — back off and retry.
               setTimeout(function () { initPlanner(retryCount + 1); }, 800 * (retryCount + 1));
             } else if (state.connectedSheetId) {
-              // Last resort: read the sheet directly from the browser.
               fetchDataViaGViz();
             } else {
               onError(err);
@@ -1392,15 +1271,6 @@
       showFloatingToast('Unable to load the sheet: ' + message, 'error');
       renderEmptyState('Could not read the spreadsheet. Check the ID and that sharing allows access.');
     }
-
-    /* ----------------------------------------------------------------
-     * Direct GViz read.
-     *
-     * Used when the Apps Script backend is unreachable (rate limited, or the
-     * page is served outside Apps Script). The GViz endpoint does not send
-     * CORS headers, so the response is retrieved through its JSONP-style
-     * `responseHandler` callback rather than fetch(). Read-only by nature.
-     * ---------------------------------------------------------------- */
 
     var gvizCallbackSeq = 0;
 
@@ -1453,7 +1323,6 @@
       document.head.appendChild(script);
     }
 
-    /** GViz encodes dates as the literal string "Date(2025,0,5)". */
     function gvizCellValue(cell) {
       if (!cell) return '';
       var v = cell.v;
@@ -1507,8 +1376,6 @@
         });
       }
 
-      // Mirror the backend's column resolution: fixed positions, overridden by
-      // any recognised header label.
       var cols = { ref: 0, title: 1, trackId: 2, stage: 3, amount: 4, start: 5, end: 6, comment: 7, currency: 10, unit: 11 };
       var aliases = {
         title: ['title', 'deliverable', 'titre', 'livrable', 'name', 'nom'],
@@ -1630,16 +1497,6 @@
       return isNaN(num) ? 0 : num;
     }
 
-    /* ----------------------------------------------------------------
-     * Normalising the payload
-     * ---------------------------------------------------------------- */
-
-    /**
-     * Turns a backend payload into the shape the chart works with, without
-     * touching `state`. Keeping this side-effect free is what lets an
-     * automatic poll compare the incoming sheet against the current one and
-     * decide there is nothing to redraw.
-     */
     function parsePayload(data) {
       var units = (data.units || []).slice();
 
@@ -1672,13 +1529,10 @@
       });
 
       var yTracks = (data.yRows || []).slice();
-      // Keep tracks that only appear in the task list (defensive against a
-      // partial yRows payload).
       tasks.forEach(function (t) {
         if (yTracks.indexOf(t.trackId) === -1) yTracks.push(t.trackId);
       });
 
-      // A track's stage is whatever its first task declares.
       var trackFirstStage = {};
       tasks.forEach(function (t) {
         if (!trackFirstStage[t.trackId] && t.stage) trackFirstStage[t.trackId] = t.stage;
@@ -1740,23 +1594,18 @@
         baseline: baseline,
         sheetName: data.sheetName || 'Connected sheet',
         skippedRows: data.skippedRows || 0,
-        // null when the source cannot say (demo, read-only fallback): then
-        // every column is assumed to be there, as before.
         columns: data.columns || null,
         previousBaseline: data.previousBaseline || null,
         checks: data.checks || []
       };
     }
 
-    /** Moves a parsed payload into `state` and redraws. */
     function commitPayload(parsed, silent) {
       var hadChecks = state.checksShown;
       state.columns = parsed.columns;
       state.previousBaseline = parsed.previousBaseline;
       state.checks = parsed.checks || [];
       renderChecksBadge();
-      // Said once per page, on the first load that finds something - after
-      // that the badge does the talking.
       var warnings = state.checks.filter(function (c) { return c.level === 'warn'; }).length;
       if (warnings && !hadChecks) {
         state.checksShown = true;
@@ -1777,12 +1626,10 @@
       state.baseline = parsed.baseline;
       state.baselineIndex = {};
       parsed.baseline.items.forEach(function (b) {
-        // An entry whose deliverable left the sheet has no row to sit on.
         if (!b.orphan) state.baselineIndex[b.rowNum] = b;
       });
       restoreUnitSelection();
 
-      // An automatic poll is not a fresh load: it must not wipe the undo stack.
       if (!silent) {
         state.history = [];
         state.future = [];
@@ -1794,8 +1641,6 @@
       renderUnitChips();
       calculateDateBounds();
 
-      // Redrawing scrolls nothing by itself, but the canvas can change width,
-      // so the position is put back explicitly.
       var container = $('canvas-container');
       var scrollLeft = container ? container.scrollLeft : 0;
       var scrollTop = container ? container.scrollTop : 0;
@@ -1825,30 +1670,14 @@
       }
     }
 
-    /* ================================================================
-     * Capacity
-     *
-     * Effort is spread evenly over a deliverable's days, so the demand a unit
-     * places on a month is the sum of those daily slices. Capacity comes from
-     * the optional `capacity` tab as intervals, pro-rated the same way, which
-     * lets a ramp-up be one row instead of twelve. Comparing the two answers
-     * the question the chart alone cannot: is this plan staffable?
-     * ================================================================ */
-
     function hasCapacityData() {
       return !!state.capacity && state.capacity.some(isAllocation);
     }
 
-    /** A capacity row that allocates hours over a period (some only carry a booking). */
     function isAllocation(c) {
       return c.hours > 0 && c.months > 0 && isValidDate(c.from) && isValidDate(c.to);
     }
 
-    /**
-     * Months covered by an inclusive period, each month counting for the share
-     * of its days inside it: a calendar year is exactly 12, so 1 FTE over it is
-     * 1580 h whatever the length of its months. Same rule as the sheet side.
-     */
     function monthsBetween(from, to) {
       if (!isValidDate(from) || !isValidDate(to) || to < from) return 0;
       var total = 0;
@@ -1863,11 +1692,6 @@
       return total;
     }
 
-    /**
-     * Reads a capacity figure the way the sheet side does: under 50 it is a
-     * number of people (FTE), from 50 up a number of hours, and "40 h" or
-     * "2 FTE" says it outright. Returns {value, givenAs}, null, or {error}.
-     */
     function parseCapacityFigure(text) {
       var raw = String(text === null || text === undefined ? '' : text).trim();
       if (raw === '' || raw.toUpperCase() === 'N/A' || raw === '-') return null;
@@ -1881,10 +1705,6 @@
       return { value: value, givenAs: givenAs };
     }
 
-    /**
-     * One capacity row as the planner uses it, from the sheet's payload or from
-     * the hours dialog: the period, the hours it allocates and the booking.
-     */
     function normalizeCapacityRow(c) {
       var from = parseDateValue(c.from);
       var to = parseDateValue(c.to);
@@ -1904,7 +1724,6 @@
           hours = figure.givenAs === 'fte' ? figure.value * HOURS_PER_FTE_MONTH * months : figure.value;
         }
       } else {
-        // A payload from before capacity was read in hours carries FTE only.
         var fte = typeof c.fte === 'number' ? c.fte : parseAmount(c.fte);
         if (fte > 0) { value = fte; givenAs = 'fte'; hours = fte * HOURS_PER_FTE_MONTH * months; }
       }
@@ -1929,7 +1748,6 @@
       };
     }
 
-    /** Months of the visible range, as {key, label, start, end, days}. */
     function monthBuckets() {
       var buckets = [];
       eachMonth(function (monthStart, monthEnd) {
@@ -1946,11 +1764,6 @@
       return buckets;
     }
 
-    /**
-     * Demand and capacity in FTE, per unit and per month, plus the totals.
-     * Only man-hour deliverables create demand: a monetary line buys an
-     * outcome, it does not occupy anyone.
-     */
     function computeCapacity() {
       var buckets = monthBuckets();
       var tasks = getActiveTasks();
@@ -1980,8 +1793,6 @@
       state.capacity.forEach(function (c) {
         if (!isAllocation(c)) return;
         var entry = slot(c.unit);
-        // The hours are spread month by month, a partial month getting its
-        // share of days: 1580 h over a year is exactly 1 FTE in every month.
         var hoursPerMonth = c.hours / c.months;
         buckets.forEach(function (b) {
           var overlap = overlapDays(c.from, c.to, b.start, b.end);
@@ -2003,8 +1814,6 @@
           var cell = r.months[b.key];
           t.demand += cell.demand;
           t.capacity += cell.capacity;
-          // A shortfall in one unit is not covered by another unit's idle
-          // people, so deficits are summed rather than netted off.
           if (cell.capacity > 0 && cell.demand > cell.capacity * 1.001) {
             t.shortFte += cell.demand - cell.capacity;
             t.shortUnits.push(r.unit);
@@ -2016,7 +1825,6 @@
       return { buckets: buckets, rows: rows, totals: totals };
     }
 
-    /** Load ratio to colour: green under, amber near, red over capacity. */
     function loadColor(demand, capacity) {
       if (!(capacity > 0)) {
         return demand > 0.005
@@ -2031,42 +1839,18 @@
       return { bg: '#fecaca', text: '#991b1b', label: 'heavily over capacity' };
     }
 
-    /* ================================================================
-     * Hours tracking
-     *
-     * Four figures per unit. The ESTIMATE is the hours allocated in the
-     * capacity tab - or, for a unit with no allocation, the effort its
-     * deliverables plan. The THEORETICAL figure is what should have been
-     * booked by today if the estimate were spent evenly. Then what was booked:
-     * against the deliverables (their Consumed column) and REALLY, from the
-     * timesheet (the Booked column of the capacity tab). Nothing is required:
-     * a figure that is not there is simply not drawn.
-     *
-     * The portfolio page runs the same functions; keep the two in step.
-     * ================================================================ */
-
-    /** Hours of an allocation due by the end of `date`, spread like the capacity view. */
     function hoursDueBy(c, date) {
       if (!isAllocation(c) || date < c.from) return 0;
       if (date >= c.to) return c.hours;
       return c.hours * monthsBetween(c.from, date) / c.months;
     }
 
-    /** A deliverable's planned effort due by the end of `date`, spread over its days. */
     function effortDueBy(t, date) {
       if (!(t.mh > 0) || t.currency === 'EUR' || date < t.start) return 0;
       if (date >= t.end) return t.mh;
       return t.mh * spanDays(t.start, date) / spanDays(t.start, t.end);
     }
 
-    /**
-     * Where a set of units stands on hours. `groups` holds one entry per unit
-     * (per unit and plan, in the portfolio): {label, allocations, tasks}.
-     *
-     * Real hours are compared only with the estimate of the units that have
-     * some, and at the date they were read: a figure taken on the 1st would
-     * otherwise look further behind every day until the next one.
-     */
     function computeTracking(groups, now, opts) {
       var out = {
         reference: 0, allocated: 0, planned: 0, plannedOnAllocated: 0, due: 0, activities: 0,
@@ -2126,15 +1910,7 @@
       return Math.round(value).toLocaleString() + ' h';
     }
 
-    /**
-     * The verdict. Real hours lead when there are any - they are what the
-     * project is charged - and the deliverables' bookings stand in otherwise.
-     * Over the estimate is said outright; heading over is said once enough of
-     * the period has passed for the pace to mean something.
-     */
     function trackingStatus(t, opts) {
-      // Judged on what is shown: a measure hidden from the bar does not
-      // decide its verdict either.
       var options = opts || {};
       var realShown = options.real !== false && t.hasReal && t.real > 0;
       var activitiesShown = options.activities !== false && t.activities > 0;
@@ -2178,7 +1954,6 @@
       return verdict('ok', 'Within the estimate', 'on track', projected);
     }
 
-    /** The planner's scope: the units ticked in the filter bar. */
     function trackingGroupsForPlanner() {
       var everyUnit = state.units.every(function (u) { return state.selectedUnits.has(u); });
       var groups = {};
@@ -2190,8 +1965,6 @@
         }
         return groups[unit];
       };
-      // With every unit ticked, a unit that only has capacity rows - nobody's
-      // deliverables yet - still counts; with a choice made, only the choice.
       state.capacity.forEach(function (c) {
         if (!everyUnit && !state.selectedUnits.has(c.unit)) return;
         slot(c.unit).allocations.push(c);
@@ -2210,12 +1983,10 @@
       return picked.length + ' units';
     }
 
-    /** Short date for a figure's "as of". */
     function shortDate(d) {
       return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
     }
 
-    /** The per-unit detail behind the bar, for its tooltip. */
     function trackingDetail(t) {
       var lines = t.groups.filter(function (g) {
         return g.reference > 0 || g.activities > 0 || g.real !== null;
@@ -2240,11 +2011,6 @@
 
     var lastTrackingHtml = null;
 
-    /**
-     * The bar above the plan. One row per measure that has something to show,
-     * on one scale, with the estimate as the end of the track and the
-     * theoretical figure as a line; whatever runs past the estimate is red.
-     */
     function renderTrackingStrip() {
       var el = $('tracking-strip');
       if (!el) return;
@@ -2323,19 +2089,8 @@
       return html;
     }
 
-    /* ================================================================
-     * Auto-refresh
-     *
-     * A timeout chain rather than an interval: the next poll is only armed
-     * once the previous one has come back, so a slow round trip can never let
-     * requests pile up. A poll that would land mid-interaction is skipped, and
-     * one that brings back unchanged data redraws nothing at all - which is
-     * what keeps a 5-second cadence from flickering under the cursor.
-     * ================================================================ */
-
     var AUTO_REFRESH_CHOICES = [2, 5, 10, 30, 60];
 
-    /** Cheap fingerprint of everything the chart draws, for any data set. */
     function computeDataSignature(source) {
       var parts = [];
       source.tasks.forEach(function (t) {
@@ -2360,7 +2115,6 @@
       return parts.join('\u0001');
     }
 
-    /** Reasons a scheduled poll should be postponed rather than run. */
     function autoRefreshBlockedBy() {
       if (document.hidden) return 'tab in background';
       if (state.fetchInFlight) return 'a request is already running';
@@ -2391,7 +2145,6 @@
       updateRefreshLabel();
     }
 
-    /** Fires the next poll almost immediately instead of after a full interval. */
     function scheduleAutoRefreshSoon() {
       if (state.autoRefreshTimer) window.clearTimeout(state.autoRefreshTimer);
       state.autoRefreshTimer = window.setTimeout(runAutoRefresh, 250);
@@ -2412,7 +2165,6 @@
         return;
       }
       if (!hasBackend() || !state.canWrite) {
-        // Demo mode and the read-only GViz fallback have nothing to poll.
         scheduleAutoRefresh();
         return;
       }
@@ -2423,9 +2175,6 @@
         .withSuccessHandler(function (data) {
           state.fetchInFlight = false;
           if (state.writeEpoch !== epoch) {
-            // Something was saved while this read was on the wire, so it shows
-            // the sheet as it was before that edit. Applying it would drop the
-            // change back where it came from; the next poll will be current.
             state.lastRefreshAt = new Date();
             updateRefreshLabel();
             scheduleAutoRefreshSoon();
@@ -2443,11 +2192,6 @@
         .getPlannerData(state.connectedSheetId);
     }
 
-    /**
-     * Applies a polled payload. The incoming sheet is parsed and fingerprinted
-     * before anything is committed, so an unchanged sheet costs one comparison
-     * and redraws nothing - no flicker under the cursor at a 5-second cadence.
-     */
     function applyPolledData(data) {
       if (!data) return;
       var parsed = parsePayload(data);
@@ -2489,14 +2233,12 @@
       } else {
         var minD = fromDayNum(Math.min.apply(null, dayNums));
         var maxD = fromDayNum(Math.max.apply(null, dayNums));
-        // Pad to whole months so the header always shows complete blocks.
         state.minDate = new Date(minD.getFullYear(), minD.getMonth(), 1);
         state.maxDate = new Date(maxD.getFullYear(), maxD.getMonth() + 2, 0);
       }
       state.totalDays = spanDays(state.minDate, state.maxDate);
     }
 
-    /** Pixel offset of a date from the left edge of the canvas. */
     function dateToX(date) {
       return daysBetween(state.minDate, date) * state.dayWidth;
     }
@@ -2505,20 +2247,14 @@
       return addDays(state.minDate, Math.round(x / state.dayWidth));
     }
 
-    /* ----------------------------------------------------------------
-     * Demo data (used when the page runs outside Apps Script)
-     * ---------------------------------------------------------------- */
-
     function loadDemoData() {
       var now = new Date();
       var yr = now.getFullYear();
       var mo = now.getMonth();
       var iso = function (y, m, d) { return toISO(new Date(y, m, d)); };
-      // Booked figures in step with how far into the month the demo is opened.
       var part = now.getDate() / new Date(yr, mo + 1, 0).getDate();
       var share = function (total, factor) { return Math.round(total * part * factor); };
 
-      // Demo edits are simulated locally, so writing stays "possible".
       state.canWrite = true;
       onDataLoaded({
         stages: ['Stage 1: Concept & Specs', 'Stage 2: Architecture & Design', 'Stage 3: Testing & Validation'],
@@ -2537,7 +2273,6 @@
           { rowNum: 2, sheetName: 'gates-hc', name: 'H/C Gate 1: Design freeze', date: iso(yr, mo, 28), type: 'hc_review', isHc: true },
           { rowNum: 2, sheetName: 'mg-hc', name: 'H/C MG 2: Maturity sign-off', date: iso(yr, mo + 1, 15), type: 'hc_maturity', isHc: true }
         ],
-        // Allocations in hours, one in FTE, and real hours read a few days ago.
         capacity: [
           { rowNum: 2, unit: 'Systems', from: iso(yr, mo, 1), to: iso(yr, mo + 1, 0), figure: '300', booked: share(300, 1.1), bookedOn: iso(yr, mo, now.getDate()) },
           { rowNum: 3, unit: 'Frontend', from: iso(yr, mo, 1), to: iso(yr, mo + 2, 0), figure: '1.5 FTE', booked: share(200, 0.75), bookedOn: iso(yr, mo, now.getDate()) },
@@ -2547,10 +2282,6 @@
         sheetName: 'Demo preview (click “Connect” to load a sheet)'
       });
     }
-
-    /* ================================================================
-     * Filters
-     * ================================================================ */
 
     var UNIT_STORAGE_SEPARATOR = '|~|';
 
@@ -2563,9 +2294,6 @@
           state.selectedUnits = new Set(kept);
           return;
         }
-        // An empty list is a deliberate "clear all" and must survive a reload;
-        // a non-empty list matching nothing belongs to another sheet, so the
-        // selection falls back to everything.
         if (stored.length === 0) {
           state.selectedUnits = new Set();
           return;
@@ -2578,7 +2306,6 @@
       storageSet('selected_units', Array.from(state.selectedUnits).join(UNIT_STORAGE_SEPARATOR));
     }
 
-    /** Tasks passing the 0-Mh, unit and search filters. */
     function getActiveTasks() {
       var term = state.searchTerm;
       return state.tasks.filter(function (t) {
@@ -2673,13 +2400,8 @@
       }).join('');
     }
 
-    /* ================================================================
-     * Rendering
-     * ================================================================ */
-
     var renderQueued = false;
 
-    /** Coalesces bursts of render requests into a single frame. */
     function scheduleRender() {
       if (renderQueued) return;
       renderQueued = true;
@@ -2711,7 +2433,6 @@
       }
     }
 
-    /** Walks every whole month overlapping the visible range. */
     function eachMonth(callback) {
       var cursor = new Date(state.minDate.getFullYear(), state.minDate.getMonth(), 1);
       while (cursor <= state.maxDate) {
@@ -2724,7 +2445,6 @@
       }
     }
 
-    /** Walks every whole year overlapping the visible range. */
     function eachYear(callback) {
       var lastYear = state.maxDate.getFullYear();
       var index = 0;
@@ -2737,7 +2457,6 @@
       }
     }
 
-    /** Inclusive overlap, in days, between two date ranges. */
     function overlapDays(aStart, aEnd, bStart, bEnd) {
       var start = aStart > bStart ? aStart : bStart;
       var end = aEnd < bEnd ? aEnd : bEnd;
@@ -2782,11 +2501,9 @@
         block.style.left = offsetX + 'px';
         block.style.width = widthPx + 'px';
         block.title = renderStart.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-        // Drop the label rather than let it overflow when months get narrow.
         block.innerText = widthPx < 30 ? '' : renderStart.toLocaleDateString(undefined, { month: 'short' });
         monthRow.appendChild(block);
 
-        // Man-hours landing inside this month, pro-rated per day.
         var monthMhTotal = 0;
         activeTasks.forEach(function (task) {
           if (task.currency === 'EUR' || !(task.mh > 0)) return;
@@ -2806,9 +2523,6 @@
 
       var peakFte = monthlyData.reduce(function (max, d) { return Math.max(max, d.monthlyFTE); }, 0);
 
-      // With a capacity tab the highlight means something real - this month
-      // needs more people than the units have. Without one it falls back to
-      // flagging the busiest months.
       var capacityByMonth = null;
       if (hasCapacityData()) {
         var cap = computeCapacity();
@@ -2819,8 +2533,6 @@
         var key = d.label.getFullYear() + '-' + String(d.label.getMonth() + 1);
         var totals = capacityByMonth ? capacityByMonth[key] : null;
 
-        // A month is over capacity when at least one unit is short, even if
-        // the plan balances once every unit is added together.
         var over = totals
           ? totals.shortUnits.length > 0
           : (peakFte > 0 && d.monthlyFTE >= peakFte * 0.9);
@@ -2848,14 +2560,6 @@
       th.appendChild(summaryRow);
     }
 
-    /** Monthly FTE curve drawn over the summary row of the header. */
-    /*
-     * Demand only. A capacity ceiling is deliberately not drawn here: summing
-     * headcount across units would both dwarf the curve and imply that one
-     * unit's idle people can absorb another's overload, which they cannot.
-     * Capacity is judged per unit, in the Capacity view and in the red month
-     * tags this curve sits under.
-     */
     function appendFteCurve(summaryRow, monthlyData, totalWidth) {
       if (!monthlyData.length) return;
 
@@ -2920,7 +2624,6 @@
       stroke.setAttribute('stroke-linejoin', 'round');
       svg.appendChild(stroke);
 
-      // Below this width the dots merge into the line and only add noise.
       if (state.dayWidth * 30 >= 18) {
         points.forEach(function (p) {
           var circle = document.createElementNS(svgNS, 'circle');
@@ -2937,10 +2640,6 @@
       summaryRow.appendChild(svg);
     }
 
-    /**
-     * Cubic segments (no leading move-to) for a smooth horizontal spline, so
-     * the same string can be reused by both the stroke and the filled area.
-     */
     function buildBezierSegments(pts) {
       var path = '';
       for (var i = 0; i < pts.length - 1; i++) {
@@ -2969,7 +2668,6 @@
         var offsetX = dateToX(monthStart);
         if (offsetX <= 0) return;
         var isQuarter = monthStart.getMonth() % 3 === 0;
-        // Zoomed out, only quarter boundaries stay legible.
         if (state.dayWidth < 1 && !isQuarter) return;
         var line = document.createElement('div');
         line.className = 'month-line' + (isQuarter ? ' quarter-line' : '');
@@ -2995,7 +2693,6 @@
       layer.innerHTML = '';
       if (!state.showGates) return;
 
-      // Stack overlapping gate tags so their labels stay readable.
       var ordered = state.gates.slice().sort(function (a, b) { return a.date - b.date; });
       var levelLastX = [];
       ordered.forEach(function (g) {
@@ -3035,14 +2732,6 @@
       });
     }
 
-    /* ----------------------------------------------------------------
-     * Text measurement.
-     *
-     * A bar's width encodes its duration, so it must never grow to fit its
-     * label. Instead the label is measured up front: it stays inside the bar
-     * when it fits, and is drawn beside the bar when it does not.
-     * ---------------------------------------------------------------- */
-
     var TASK_FONT = '600 11px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
     var AMOUNT_FONT = '800 9px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
     var measureCtx = null;
@@ -3058,7 +2747,6 @@
       return width;
     }
 
-    /** Fonts arrive after first paint, so re-measure once they are ready. */
     function refreshOnFontsReady() {
       if (!document.fonts || !document.fonts.ready) return;
       document.fonts.ready.then(function () {
@@ -3066,8 +2754,6 @@
         if (state.minDate) renderTasksAndTracks();
       });
     }
-
-    /* ---------------- colour, and text that can be read on it ------------- */
 
     var INK = { r: 15, g: 23, b: 42 };
     var PAPER = { r: 255, g: 255, b: 255 };
@@ -3087,7 +2773,6 @@
       return (hi + 0.05) / (lo + 0.05);
     }
 
-    /** Dark or white text, whichever measures better on this colour. */
     function bestTextOn(rgb) {
       var lum = relativeLuminance(rgb);
       var dark = contrastRatio(lum, relativeLuminance(INK));
@@ -3097,12 +2782,6 @@
         : { color: '#0f172a', ratio: dark };
     }
 
-    /**
-     * Pushes a colour away from the middle until some text can be read on it.
-     * The ramp's own mid-tones were the problem: neither ink nor paper clears
-     * AA on them, and the old rule switched to white text at a point picked by
-     * eye, well before white was actually the better of the two.
-     */
     function readableBackground(rgb) {
       var up = relativeLuminance(rgb) > 0.18;
       var out = { r: rgb.r, g: rgb.g, b: rgb.b };
@@ -3133,17 +2812,8 @@
       };
     }
 
-    /**
-     * The colour of the booked-effort fill, given the bar it sits in and the
-     * text that sits on top of it. It always moves away from the text colour,
-     * so the label reads at least as well over the fill as over the bar - which
-     * a flat white veil could not promise, and did not deliver.
-     */
     function progressFill(barColor, textColor, over) {
       var base = parseColor(barColor || '#64748b');
-      // The text colour comes back from the DOM as "rgb(...)", never as the
-      // hex it was written with, so it is judged by its luminance. Comparing
-      // the string was how a white label ended up on a lightened fill.
       var onInk = relativeLuminance(parseColor(textColor || "#0f172a")) < 0.5;
       var target = over
         ? (onInk ? { r: 254, g: 202, b: 202 } : { r: 127, g: 29, b: 29 })
@@ -3152,7 +2822,6 @@
       return 'rgb(' + mixed.r + ',' + mixed.g + ',' + mixed.b + ')';
     }
 
-    /** Blue to red ramp used to colour bars by daily man-hour density. */
     function getDensityColor(ratio) {
       var stops = [
         { r: 56,  g: 189, b: 248 },
@@ -3175,11 +2844,6 @@
       };
     }
 
-    /**
-     * Groups the visible tracks under their stage banner and lays out one bar
-     * per deliverable. A track belongs to the stage declared by its first task;
-     * anything unmatched falls into "Others".
-     */
     function renderTasksAndTracks() {
       var inner = $('canvas-inner');
       var rowsLayer = $('rows-layer');
@@ -3306,8 +2970,6 @@
       row.style.backgroundColor = palette.bg;
       row.dataset.trackId = trackId;
 
-      // Double-clicking empty space on a track starts a new deliverable there,
-      // on that track and on the day under the pointer.
       row.addEventListener('dblclick', function (e) {
         if (e.target !== row) return;
         if (state.readOnly) {
@@ -3334,8 +2996,6 @@
       label.title = 'Line ' + trackId + ' — ' + trackTasks.length + ' deliverable(s)';
       row.appendChild(label);
 
-      // Sorted so each bar knows the free space on either side of it, which is
-      // where its label may go without covering a neighbour.
       var ordered = trackTasks.slice().sort(function (a, b) { return a.start - b.start; });
 
       if (state.showBaseline && state.baseline.items.length) {
@@ -3398,8 +3058,6 @@
         : (task.mh > 0 ? formatNumber(task.mh) + 'h' : '');
       var titleText = (isEuro ? '[EUR] ' : '') + task.title + (task.comment ? ' (' + task.comment + ')' : '');
 
-      // Room left inside the bar: its two borders, the title padding, and the
-      // resize handles, which only exist outside read-only mode.
       var titleWidth = measureText(titleText, TASK_FONT);
       var amountWidth = amountLabel ? measureText(amountLabel, AMOUNT_FONT) + 6 : 0;
       var handleWidth = state.readOnly ? 0 : (widthPx < 16 ? 0 : (widthPx < 30 ? 8 : 16));
@@ -3407,16 +3065,10 @@
       var titleFits = titleWidth <= innerWidth;
       var amountFits = titleFits && amountLabel && (titleWidth + amountWidth) <= innerWidth;
 
-      // Booked effort, drawn as a fill inside the planned width. The label sits
-      // on top of it, so the fill moves the bar's colour the way the label's own
-      // colour needs - lighter under dark text, darker under white - instead of
-      // veiling it in white and taking the label with it.
       var progressHtml = '';
       if (!isEuro && task.amount > 0 && task.consumed > 0) {
         var pct = Math.min(1, task.consumed / task.amount);
         var over = task.consumed > task.amount;
-        // A collided bar is coloured by CSS, not inline, so name its colour here
-        // rather than read an inline style that is not there.
         var fillBase = bar.style.backgroundColor || (isCollided ? '#ef4444' : '#64748b');
         var fillText = bar.style.color || (isCollided ? '#ffffff' : '#0f172a');
         progressHtml = '<div class="task-progress' + (over ? ' over' : '') +
@@ -3431,8 +3083,6 @@
           (amountFits ? '<span class="task-amount">' + escapeHtml(amountLabel) + '</span>' : '') +
           '<div class="resize-handle right"></div>';
       } else {
-        // Too narrow: leave the bar bare and put the text beside it, where it
-        // can be read in full.
         bar.innerHTML = progressHtml + '<div class="resize-handle left"></div>' +
           '<div class="resize-handle right"></div>';
         outsideLabel = buildOutsideLabel(task, titleText, amountLabel, widthPx, isCollided, neighbours);
@@ -3453,12 +3103,6 @@
       return { bar: bar, label: outsideLabel };
     }
 
-    /**
-     * Places the label of a too-narrow bar in the free space beside it: to the
-     * right by default, to the left when the right side is taken by the next
-     * bar of the same track or would run past the end of the timeline. When
-     * neither side can hold it, the wider one wins.
-     */
     function buildOutsideLabel(task, titleText, amountLabel, barWidthPx, isCollided, neighbours) {
       var label = document.createElement('div');
       label.className = 'task-outside-label' + (isCollided ? ' is-collision' : '');
@@ -3474,19 +3118,14 @@
 
       var prev = neighbours && neighbours.prev;
       var next = neighbours && neighbours.next;
-      // Overlapping neighbours (a collision) leave no free space on that side.
       var rightLimit = next ? Math.max(barRight, dateToX(next.start)) : canvasWidth;
       var leftLimit = prev ? Math.min(barLeft, dateToX(prev.end) + state.dayWidth) : 0;
       var rightFree = rightLimit - barRight - gap;
       var leftFree = barLeft - leftLimit - gap;
 
-      // Left is only an option when the label genuinely fits there: clamping it
-      // to the canvas edge would drop it on top of the very bar it describes.
       var fitsRight = labelWidth <= rightFree;
       var fitsLeft = labelWidth <= leftFree && (barLeft - gap - labelWidth) >= 0;
       if (fitsRight || !fitsLeft) {
-        // When neither side has room the label still goes right, reading on
-        // from its own bar rather than hiding it.
         label.style.left = (barRight + gap) + 'px';
       } else {
         label.classList.add('anchor-left');
@@ -3500,7 +3139,6 @@
       return label;
     }
 
-    /** The drift of one task against the baseline, or null when there is none. */
     function taskDrift(task) {
       var base = state.baselineIndex[task.rowNum];
       if (!base) return null;
@@ -3530,10 +3168,6 @@
       return ghost;
     }
 
-    /**
-     * Two deliverables on the same track whose date ranges overlap cannot both
-     * be worked: flag them both.
-     */
     function detectCollisions(activeTasks) {
       var collided = new Set();
       var byTrack = {};
@@ -3542,7 +3176,6 @@
       });
 
       Object.keys(byTrack).forEach(function (trackId) {
-        // Sweep in start order: only the running maximum end date can overlap.
         var list = byTrack[trackId].slice().sort(function (a, b) { return a.start - b.start; });
         for (var i = 1; i < list.length; i++) {
           for (var j = i - 1; j >= 0; j--) {
@@ -3568,16 +3201,6 @@
         badge.classList.remove('flex');
       }
     }
-
-    /* ================================================================
-     * Collision resolver
-     *
-     * Two deliverables on one track overlapping means the same thread of work
-     * is booked twice. Resolving it is a forward-only cascade: walk the track
-     * in start order and push anything that starts before its predecessor
-     * ends, keeping every duration intact. Nothing ever moves earlier, so the
-     * proposal can never invent capacity that was not there.
-     * ================================================================ */
 
     var resolvePlan = null;
 
@@ -3711,10 +3334,6 @@
       });
     }
 
-    /* ================================================================
-     * Task drag & resize
-     * ================================================================ */
-
     function attachDragAndResize(barEl, task) {
       var mode = null;
       var startX = 0;
@@ -3725,10 +3344,6 @@
       var pendingFrame = null;
       var lastEvent = null;
       var dropTrackId = null;
-      // A press only becomes a drag once the pointer has really travelled.
-      // Below the threshold it stays a click, which keeps double-click working
-      // (the bar must remain the event target for both of its clicks) and stops
-      // a slightly shaky click from nudging a deliverable by a day.
       var DRAG_THRESHOLD_PX = 4;
       var dragActive = false;
       var group = [task];
@@ -3740,7 +3355,6 @@
         e.stopPropagation();
         e.preventDefault();
 
-        // A modified click is a selection gesture, never the start of a drag.
         if (e.ctrlKey || e.metaKey || e.shiftKey) {
           e.preventDefault();
           toggleSelection(task, e.shiftKey ? 'range' : 'add');
@@ -3758,8 +3372,6 @@
         initialWidth = parseFloat(barEl.style.width) || state.dayWidth;
         previous = { start: task.start, end: task.end, trackId: task.trackId };
         dropTrackId = task.trackId;
-        // Captured once: the whole group moves by the same number of days, so
-        // the spacing inside the block is preserved.
         group = (mode === 'drag') ? tasksToMoveWith(task) : [task];
         groupOrigins = group.map(function (t) { return { task: t, start: t.start, end: t.end, trackId: t.trackId }; });
 
@@ -3772,7 +3384,6 @@
       function onMouseMove(e) {
         if (!mode) return;
         lastEvent = e;
-        // Drags fire far faster than the screen refreshes; coalesce them.
         if (pendingFrame) return;
         pendingFrame = window.requestAnimationFrame(function () {
           pendingFrame = null;
@@ -3787,13 +3398,10 @@
           dragActive = true;
           barEl.classList.add('dragging');
           state.interacting = true;
-          // Only now may bars stop swallowing the pointer, otherwise the row
-          // underneath could never be identified while one follows the cursor.
           if (mode === 'drag') document.body.classList.add('dragging-task');
           showDragHud(e, task, task.start, task.end, task.trackId);
         }
 
-        // Snap the movement to whole days so bars land on grid boundaries.
         var deltaDays = Math.round((e.clientX - startX) / state.dayWidth);
         var initialDays = Math.max(1, Math.round(initialWidth / state.dayWidth));
         var initialOffset = Math.round(initialLeft / state.dayWidth);
@@ -3813,11 +3421,8 @@
         barEl.style.width = (durationDays * state.dayWidth) + 'px';
 
         if (mode === 'drag') {
-          // Follow the pointer vertically too, and light up the row it is over.
           barEl.style.transform = 'translateY(' + (e.clientY - startY) + 'px)';
 
-          // Near the seam between two rows the drop creates a NEW track there
-          // instead of joining either neighbour.
           var seam = seamUnderPointer(e.clientX, e.clientY);
           if (seam.index !== seamIndex) {
             seamIndex = seam.index;
@@ -3835,7 +3440,6 @@
             dropTrackId = null;
           }
 
-          // Drag the rest of the selection along, as ghosts.
           if (group.length > 1) {
             var shiftDays = offsetDays - Math.round(dateToX(task.start) / state.dayWidth);
             groupOrigins.forEach(function (g) {
@@ -3869,8 +3473,6 @@
         mode = null;
         dragActive = false;
 
-        // A press that never crossed the threshold is a click, not a move: it
-        // picks the deliverable, which is what Shift-click then extends from.
         if (!moved) {
           if (wasDragging) toggleSelection(task, 'single');
           return;
@@ -3911,24 +3513,10 @@
       }
     }
 
-    /* ================================================================
-     * Selection
-     *
-     * Ctrl/Cmd-click adds to the selection, Shift-click extends it over the
-     * rows in between. Dragging any selected bar moves the whole selection
-     * together, keeping the relative spacing - which is the point: a block of
-     * work slips as a block, not one deliverable at a time.
-     * ================================================================ */
-
     var lastSelectedId = null;
 
     function isSelected(task) { return state.selection.has(task.id); }
 
-    /**
-     * Repaints the selection without rebuilding the rows. Rebuilding would
-     * replace the bar between the two clicks of a double-click, so the second
-     * click would land on a fresh element and the editor would never open.
-     */
     function applySelectionStyles() {
       var bars = document.querySelectorAll('#rows-layer .task-bar');
       Array.prototype.forEach.call(bars, function (el) {
@@ -3959,8 +3547,6 @@
         else state.selection.add(task.id);
         lastSelectedId = task.id;
       } else {
-        // Idempotent on purpose: a double-click is two clicks, and the second
-        // one must not undo what the first selected before the editor opens.
         state.selection.clear();
         state.selection.add(task.id);
         lastSelectedId = task.id;
@@ -3969,7 +3555,6 @@
       updateSelectionBadge();
     }
 
-    /** Visible deliverables in drawing order: by track, then by start. */
     function visibleTasksInOrder() {
       var byTrack = {};
       getActiveTasks().forEach(function (t) {
@@ -3984,7 +3569,6 @@
       return out;
     }
 
-    /** The deliverables a drag should move: the selection, or just this one. */
     function tasksToMoveWith(task) {
       if (!state.selection.size || !isSelected(task)) return [task];
       var picked = [];
@@ -4012,7 +3596,6 @@
       }
     }
 
-    /** The track row under a screen point, or null when there is none. */
     function rowUnderPointer(clientX, clientY) {
       var el = document.elementFromPoint(clientX, clientY);
       while (el && el !== document.body) {
@@ -4029,17 +3612,8 @@
       highlightedRow = row;
     }
 
-    /* ----------------------------------------------------------------
-     * Dropping between two tracks
-     * ---------------------------------------------------------------- */
-
     var SEAM_GRAB_PX = 7;
 
-    /**
-     * Is the pointer close enough to the seam between two drawn track rows?
-     * Returns the index of the row the new track would be inserted BEFORE,
-     * or -1 when the pointer is comfortably inside a row.
-     */
     function seamUnderPointer(clientX, clientY) {
       var rows = Array.prototype.slice.call(document.querySelectorAll('#rows-layer .grid-row'));
       if (!rows.length) return { index: -1 };
@@ -4070,36 +3644,19 @@
       layer.appendChild(seamEl);
     }
 
-    /** The track drawn at a given row index, or null past the end. */
     function trackAtRowIndex(index) {
       var rows = document.querySelectorAll('#rows-layer .grid-row');
       if (index < 0 || index >= rows.length) return null;
       return rows[index].dataset.trackId || null;
     }
 
-    /**
-     * Puts the deliverable's line at the seam the pointer was on.
-     *
-     * Nothing has to be named. If the deliverable already has that line to
-     * itself, only the line's position changes. If it was sharing a line, it
-     * is given one of its own, named after its ref - the ref is what
-     * identifies the deliverable, so there is no track name to invent.
-     *
-     * Positions are renumbered in tens and pushed as a whole, which is what
-     * makes the sheet's tracks tab a faithful mirror of the chart. Identities
-     * never change, so the baseline keeps pointing at the same lines it was
-     * captured against.
-     */
     function insertTaskIntoNewTrack(task, newStart, newEnd, seamAt, previous) {
       var above = trackAtRowIndex(seamAt - 1);
       var below = trackAtRowIndex(seamAt);
-      // Counted over every deliverable, not just the drawn ones: a sibling
-      // hidden by a unit filter still shares the line in the sheet.
       var alone = state.tasks.filter(function (t) {
         return t.trackId === previous.trackId;
       }).length <= 1;
 
-      // Dropped on one of its own line's edges: the line stays put, the dates move.
       if (alone && (above === previous.trackId || below === previous.trackId)) {
         applyTaskDates(task, newStart, newEnd, previous);
         return;
@@ -4108,15 +3665,10 @@
       var trackId = alone ? previous.trackId : freeTrackIdFor(task);
       var stage = stageOfTrack(above) || stageOfTrack(below) || task.stage || '';
 
-      // The hidden track cell is written only where it is needed: a deliverable
-      // leaving a shared line needs one, and so does a row with no ref to fall
-      // back on. Everywhere else the ref already names the line.
       var pinCell = !alone || !task.ref;
       var before = { start: previous.start, end: previous.end, trackId: previous.trackId, stage: task.stage };
       var after = { start: newStart, end: newEnd, trackId: trackId, stage: stage };
 
-      // The line order is part of what this drop changed, so it goes into the
-      // history with the rest - a line moved by mistake used to stay moved.
       var orderBefore = state.yTracks.slice();
       moveTrackToSeam(trackId, above, below, stage);
       applyTaskPatch(task, after);
@@ -4135,11 +3687,6 @@
         : '“' + task.title + '” now has its own line', 'success');
     }
 
-    /**
-     * Puts the lines back in a remembered order and saves it. A line that
-     * appeared since the snapshot keeps a place, at the end, rather than
-     * vanishing from the order.
-     */
     function restoreLineOrder(snapshot) {
       var next = snapshot.slice();
       state.yTracks.forEach(function (id) { if (next.indexOf(id) === -1) next.push(id); });
@@ -4148,7 +3695,6 @@
       pushTrackOrder();
     }
 
-    /** Moves one line between two others, then renumbers every line in tens. */
     function moveTrackToSeam(trackId, above, below, stage) {
       var at = state.yTracks.indexOf(trackId);
       if (at !== -1) state.yTracks.splice(at, 1);
@@ -4161,7 +3707,6 @@
       renumberTracks();
     }
 
-    /** Keeps state.tracks in step with the drawn order, creating what is missing. */
     function renumberTracks() {
       state.yTracks.forEach(function (id, i) {
         var declared = state.trackIndex[id];
@@ -4174,15 +3719,7 @@
       });
     }
 
-    /**
-     * An id for a line of this deliverable's own. The ref first, since that is
-     * what identifies it; a slug of the title when there is no ref; and a
-     * suffix only if something already answers to that name.
-     */
     function freeTrackIdFor(task) {
-      // A line is taken only while a deliverable sits on it. An empty line left
-      // behind in the tracks tab is not in the way, and refusing to reuse its
-      // id is how a deliverable ended up back on "D-003-2" instead of "D-003".
       var taken = function (id) {
         return state.tasks.some(function (t) { return t !== task && t.trackId === id; });
       };
@@ -4195,7 +3732,6 @@
       return base + '-' + n;
     }
 
-    /** A ref no row is using yet, for a deliverable created from the chart. */
     function nextFreeRef() {
       var used = {};
       state.tasks.forEach(function (t) { if (t.ref) used[String(t.ref).toUpperCase()] = true; });
@@ -4209,17 +3745,10 @@
       if (!trackId) return null;
       var declared = state.trackIndex[trackId];
       if (declared && typeof declared.order === 'number') return declared.order;
-      // Same fallback the sheet uses: ten times the position in the plan.
       var pos = state.yTracks.indexOf(trackId);
       return pos === -1 ? null : (pos + 1) * TRACK_ORDER_STEP;
     }
 
-    /**
-     * Sends the whole line order, so the tracks tab mirrors the chart exactly.
-     * Order and label only: the stage belongs to the plan. Writing it here
-     * froze every line's stage into the tab, and a stage changed afterwards
-     * went back on the next reload.
-     */
     function pushTrackOrder() {
       var entries = state.yTracks.map(function (id) {
         var declared = state.trackIndex[id] || {};
@@ -4233,14 +3762,6 @@
         });
     }
 
-    /* ----------------------------------------------------------------
-     * Moving a whole selection
-     * ---------------------------------------------------------------- */
-
-    /**
-     * Shifts every selected deliverable by the same number of days. Only the
-     * bar actually dragged may change track, so a block keeps its shape.
-     */
     function applyGroupMove(origins, shiftDays, newTrackId, draggedTask, draggedEnd) {
       if (!shiftDays && !newTrackId) return;
 
@@ -4276,12 +3797,6 @@
         function (err) { console.error('track write failed:', err); });
     }
 
-    /**
-     * Moves a deliverable to another track. The target track's stage wins,
-     * because the chart lays a track out under exactly one stage - so dropping
-     * a bar into another band really does re-stage it, and saying so is
-     * clearer than silently leaving a stage that no longer matches.
-     */
     function applyTaskMove(task, newStart, newEnd, newTrackId, previous) {
       var targetStage = state.trackStageMap[newTrackId];
       if (!targetStage) {
@@ -4301,7 +3816,6 @@
         (targetStage && targetStage !== before.stage ? ' (stage: ' + targetStage + ')' : ''));
     }
 
-    /** Commits a date change, records it for undo and pushes it to the sheet. */
     function applyTaskDates(task, newStart, newEnd, previous) {
       var snapshot = { start: task.start, end: task.end };
       task.start = newStart;
@@ -4338,10 +3852,6 @@
       var hud = $('drag-hud');
       if (hud) hud.style.display = 'none';
     }
-
-    /* ================================================================
-     * Gate drag
-     * ================================================================ */
 
     function attachGateDrag(headerEl, containerEl, gate) {
       var startX = 0;
@@ -4415,10 +3925,6 @@
         escapeHtml(gate.name) + '</div><div>' + toISO(date) + '</div>';
     }
 
-    /* ================================================================
-     * Timeline wheel (shift every date at once)
-     * ================================================================ */
-
     function setupTimelineWheelDrag() {
       var th = $('timeline-header');
       var hud = $('wheel-hud');
@@ -4458,7 +3964,6 @@
       function onMouseMove(e) {
         if (!isDragging) return;
         var dx = e.clientX - startX;
-        // Preview the shift by sliding the content, without touching the data.
         if (rowsLayer) rowsLayer.style.transform = 'translateX(' + (-dx) + 'px)';
         if (gatesLayer) gatesLayer.style.transform = 'translateX(' + (-dx) + 'px)';
         if (hud) {
@@ -4531,10 +4036,6 @@
       syncTimelineShiftToBackend(deltaDays, entry);
     }
 
-    /* ================================================================
-     * Undo / redo
-     * ================================================================ */
-
     function pushHistory(entry) {
       state.history.push(entry);
       if (state.history.length > MAX_HISTORY) state.history.shift();
@@ -4565,7 +4066,6 @@
       updateHistoryButtons();
     }
 
-    /** Replays one history entry forwards (redo) or backwards (undo). */
     function applyHistoryEntry(entry, reverse) {
       if (!ensureWritable()) return;
 
@@ -4593,7 +4093,7 @@
         var detailTask = findTask(entry.taskId, entry.rowNum);
         if (!detailTask) return;
         var snapshot = reverse ? entry.before : entry.after;
-        var keyNow = rowKey(detailTask);   // the sheet still holds the other side
+        var keyNow = rowKey(detailTask);
         applyTaskPatch(detailTask, snapshot);
         syncTaskFieldsToBackend(detailTask, snapshot, null, null, keyNow);
         if (entry.orderBefore) restoreLineOrder(reverse ? entry.orderBefore : entry.orderAfter);
@@ -4612,7 +4112,6 @@
           syncSiblings(entry.siblings, reverse);
         }
       } else if (entry.kind === 'remove') {
-        // Undoing a removal puts the task back and re-dates its parked row.
         if (reverse) {
           entry.task.start = entry.dates.start;
           entry.task.end = entry.dates.end;
@@ -4623,7 +4122,6 @@
           syncTaskRemovalToBackend(entry.task);
         }
       } else if (entry.kind === 'create') {
-        // A created row is never deleted, only parked, so undo mirrors 'remove'.
         var created = findTask(entry.taskId, entry.rowNum);
         if (reverse && created) {
           entry.task = created;
@@ -4669,15 +4167,6 @@
       return null;
     }
 
-    /* ================================================================
-     * Persisting to the sheet
-     * ================================================================ */
-
-    /**
-     * Undoes a local change the sheet refused. Without this the chart keeps
-     * showing an edit that was never saved - it looks applied until the next
-     * reload silently puts it back, which is indistinguishable from a bug.
-     */
     function rollbackRefusedChange(entry, restore, err) {
       if (entry && state.history[state.history.length - 1] === entry) state.history.pop();
       updateHistoryButtons();
@@ -4690,7 +4179,6 @@
         (reason ? ' ' + reason : ''), 'error');
     }
 
-    /** Restores a task's fields from a snapshot taken before the change. */
     function restoreTaskFields(task, snapshot) {
       return function () {
         Object.keys(snapshot).forEach(function (k) { task[k] = snapshot[k]; });
@@ -4709,28 +4197,18 @@
         });
     }
 
-
     function syncTaskFieldsToBackend(task, form, entry, snapshot, key) {
       updateStatus('Saving deliverable…', 'syncing');
-      // Only the fields the caller actually set. A drag sends dates and a line,
-      // not a whole deliverable, and naming the rest anyway would send them as
-      // undefined - safe today only because the wire drops them on the way.
       var patch = {};
       var put = function (key, value) { if (value !== undefined && hasColumn(key)) patch[key] = value; };
       ['title', 'ref', 'trackId', 'stage', 'comment', 'unit', 'amount', 'consumed']
         .forEach(function (key) { put(key, form[key]); });
-      // A deliverable on a line of its own is on the line its ref names, and
-      // that is said with an EMPTY Line cell: a cell holding the ref would
-      // pin the line to today's ref and stop following it.
       var ownRef = form.ref !== undefined ? form.ref : task.ref;
       if (patch.trackId !== undefined && ownRef && patch.trackId === ownRef) patch.trackId = '';
       if (form.start !== undefined) patch.start = toISO(form.start);
       if (form.end !== undefined) patch.end = toISO(form.end);
       if (form.currency !== undefined) patch.currency = form.currency === 'EUR' ? 'EUR' : '';
 
-      // The key names the deliverable as the SHEET still has it: the snapshot
-      // holds the ref and title from before an edit, which is what is in the
-      // cell until this very write lands.
       callBackend('updateTaskFields', [key || rowKey(task, snapshot), patch, state.connectedSheetId],
         function () {
           updateStatus('Connected', 'connected');
@@ -4756,7 +4234,6 @@
         });
     }
 
-    /** Restores a parked row by writing its dates back. */
     function syncTaskRestoreToBackend(task) {
       updateStatus('Restoring…', 'syncing');
       callBackend('updateTaskFields', [rowKey(task),
@@ -4826,10 +4303,6 @@
         });
     }
 
-    /* ================================================================
-     * Tooltips
-     * ================================================================ */
-
     function attachTooltip(barEl, task) {
       barEl.addEventListener('mouseenter', function () { showTaskTooltip(task); });
       barEl.addEventListener('mousemove', function (e) { positionTooltip(e); });
@@ -4877,7 +4350,6 @@
     function positionTooltip(e) {
       var tooltip = $('tooltip');
       if (!tooltip || tooltip.style.display === 'none') return;
-      // Flip the tooltip when it would run past the right/bottom edge.
       var width = tooltip.offsetWidth;
       var height = tooltip.offsetHeight;
       var left = e.pageX + 12;
@@ -4896,10 +4368,6 @@
       var tooltip = $('tooltip');
       if (tooltip) tooltip.style.display = 'none';
     }
-
-    /* ================================================================
-     * View toggles & zoom
-     * ================================================================ */
 
     function toggleZeroMh(checked) {
       state.showZeroMh = !!checked;
@@ -4934,7 +4402,6 @@
       theory: { key: 'trackingTheory', storage: 'tracking_theory', input: 'tracking-theory-toggle' }
     };
 
-    /** One of the hours-tracking display options: the bar itself or one of its measures. */
     function toggleTracking(which, checked) {
       var pref = TRACKING_PREFS[which];
       if (!pref) return;
@@ -4946,7 +4413,6 @@
       renderTrackingStrip();
     }
 
-    /** Opens the read-only portfolio page served by the same web app. */
     function openPortfolio() {
       if (!hasBackend()) {
         showFloatingToast('The portfolio page is served by the Apps Script web app.', 'error');
@@ -4982,8 +4448,6 @@
       if (!state.readOnly && !state.canWrite) {
         showFloatingToast('This sheet is loaded in read-only preview mode; changes cannot be saved.', 'error');
       }
-      // The resize handles appear and disappear with this mode, which changes
-      // how much room a bar has for its label, so the bars are laid out again.
       renderGates();
       if (state.minDate) renderTasksAndTracks();
     }
@@ -5007,7 +4471,6 @@
       menu.classList.toggle('hidden', !shouldShow);
     }
 
-    /** Zoom while keeping whatever date sits in the middle of the viewport. */
     function setZoom(dayWidth) {
       var container = $('canvas-container');
       var anchorDays = container
@@ -5047,10 +4510,6 @@
       state.searchTerm = String(term || '').trim().toLowerCase();
       scheduleRender();
     }
-
-    /* ================================================================
-     * Connect-sheet modal
-     * ================================================================ */
 
     function openGSheetModal() {
       var errEl = $('modal-error');
@@ -5105,17 +4564,8 @@
       modal.classList.remove('flex');
     }
 
-    /* ================================================================
-     * Deliverable editor
-     * ================================================================ */
-
     var editingTask = null;
 
-    /**
-     * Opens the editor. With no task it creates one instead, pre-filled from
-     * `defaults` - which is how a double-click on empty space in a row lands a
-     * new deliverable on that track, starting on the day that was clicked.
-     */
     function openTaskModal(task, defaults) {
       if (state.readOnly) {
         showFloatingToast('Uncheck Read-Only to edit a deliverable');
@@ -5144,10 +4594,6 @@
 
       $('task-title-input').value = base.title || '';
       $('task-ref-input').value = base.ref || '';
-      // The hidden field says which line to SHARE. A deliverable on the line its
-      // own ref names shares nothing - the picker shows "its own line" - so the
-      // field stays empty, and a renamed ref then renames that line with it.
-      // Holding the line id here pinned the line to the old ref instead.
       $('task-track-input').value = (base.trackId && base.trackId !== base.ref) ? base.trackId : '';
       $('task-stage-input').value = base.stage || '';
       $('task-start-input').value = base.start ? toISO(base.start) : '';
@@ -5175,18 +4621,13 @@
       $('task-title-input').focus();
     }
 
-    /**
-     * Which line the deliverable sits on. A line is a track, but nobody has to
-     * know that: the default is a line of this deliverable's own, and the only
-     * other choice is to share one with deliverables already drawn.
-     */
     function populateTrackPicker(current, ref) {
       var picker = $('task-track-list');
       if (!picker) return;
       var ownLine = !current || (ref && current === ref);
       var options = ['<option value=""' + (ownLine ? ' selected' : '') + '>— its own line —</option>'];
       state.yTracks.slice().sort().forEach(function (trackId) {
-        if (ref && trackId === ref) return;          // that IS its own line
+        if (ref && trackId === ref) return;
         var n = state.tasks.filter(function (t) { return t.trackId === trackId; }).length;
         options.push('<option value="' + escapeHtml(trackId) + '"' +
           (!ownLine && trackId === current ? ' selected' : '') + '>' +
@@ -5195,16 +4636,11 @@
       picker.innerHTML = options.join('');
     }
 
-    /** Copies the picked line into the hidden track field the form carries. */
     function pickExistingTrack(trackId) {
       var input = $('task-track-input');
       if (input) input.value = trackId || '';
     }
 
-    /**
-     * The stage a line belongs to: what the tracks tab declares, else what its
-     * first deliverable says - the same rule the chart draws by.
-     */
     function stageOfTrack(trackId) {
       if (!trackId) return '';
       if (state.trackStageMap[trackId]) return state.trackStageMap[trackId];
@@ -5212,7 +4648,6 @@
       return first ? first.stage : '';
     }
 
-    /** What a line is called on screen: its declared label, else its id. */
     function trackLabelOf(trackId) {
       var declared = state.trackIndex[trackId];
       return (declared && declared.label) ? declared.label : trackId;
@@ -5226,7 +4661,6 @@
       }).join('');
     }
 
-    /** Starts a blank deliverable, defaulted to today on the first free track. */
     function openNewTaskModal() {
       var start = today();
       if (state.minDate && start < state.minDate) start = new Date(state.minDate);
@@ -5246,13 +4680,10 @@
       hideModal('task-modal');
     }
 
-    /** Reads and validates the form. Returns null and shows why when invalid. */
     function readTaskModal() {
       var title = $('task-title-input').value.trim();
       var ref = $('task-ref-input').value.trim();
       var shareWith = $('task-track-input').value.trim();
-      // No ref typed and none to inherit: generate one, because the ref is
-      // what the chart uses to tell one deliverable's line from another's.
       if (!ref) ref = (editingTask && editingTask.ref) || nextFreeRef();
       var trackId = shareWith || ref;
       var stage = $('task-stage-input').value.trim();
@@ -5300,9 +4731,6 @@
       });
       if (!changed) return;
 
-      // Renaming the ref of a deliverable whose line is named after it renames
-      // the line, where it stands. The line used to keep the old name for the
-      // others on it - splitting them apart - or, alone, jump to the bottom.
       var lineRename = null;
       var lineSiblings = [];
       if (form.ref !== before.ref && before.trackId === before.ref && form.trackId === form.ref &&
@@ -5326,10 +4754,6 @@
         entry.siblings = lineSiblings;
       }
 
-      // A line sits under exactly one stage, so a new stage is the line's, not
-      // just this deliverable's. Only this row used to be written: the line
-      // showed the new stage until the next reload, then followed whichever
-      // deliverable of it came first in the sheet - and went back.
       if (form.stage !== before.stage) {
         state.tasks.forEach(function (t) {
           if (t === task || t.trackId !== task.trackId || t.stage === form.stage) return;
@@ -5348,7 +4772,6 @@
       if (lineRename) pushTrackOrder();
     }
 
-    /** Renames a line without moving it: same place, same label, same stage. */
     function renameLineInPlace(from, to) {
       var at = state.yTracks.indexOf(from);
       if (at !== -1) state.yTracks[at] = to;
@@ -5363,15 +4786,12 @@
       }
     }
 
-    /** Writes what an edit changed on the other deliverables of the same line. */
     function syncSiblings(siblings, reverse) {
       var updates = siblings.map(function (sib) {
         var task = findTask(sib.taskId, sib.rowNum);
         var fields = {};
         var src = reverse ? sib.before : sib.after;
         Object.keys(src).forEach(function (k) {
-          // A line named after a ref is written as an empty Line cell: the ref
-          // already names it, and a blank cell keeps following the ref.
           fields[k] = (k === 'trackId' && task && src[k] === task.ref) ? '' : src[k];
           if (!hasColumn(k)) delete fields[k];
         });
@@ -5386,7 +4806,6 @@
         });
     }
 
-    /** Writes a field patch onto a task and keeps the derived state in step. */
     function applyTaskPatch(task, patch) {
       Object.keys(patch).forEach(function (k) { task[k] = patch[k]; });
       task.mh = task.currency === 'EUR' ? 0 : task.amount;
@@ -5415,8 +4834,6 @@
       }, state.connectedSheetId],
         function (res) {
           updateStatus('Connected', 'connected');
-          // The sheet decides the row number, and that number is the task's
-          // identity from now on, so the task is only created once it is known.
           var rowNum = (res && res.rowNum) || 0;
           if (!rowNum) {
             showFloatingToast('Added to the sheet — reload to see it.', 'success');
@@ -5441,10 +4858,6 @@
         });
     }
 
-    /**
-     * Soft delete: the sheet row survives with its dates blanked, so nothing
-     * is lost and no row number shifts under the other open clients.
-     */
     function deleteTaskFromModal() {
       var task = editingTask;
       if (!task) return;
@@ -5465,10 +4878,6 @@
       showFloatingToast('“' + task.title + '” removed from the chart — its row is kept in the sheet');
     }
 
-    /* ================================================================
-     * Timesheet: effort actually booked
-     * ================================================================ */
-
     function openTimesheetModal() {
       if (state.readOnly) {
         showFloatingToast('Uncheck Read-Only to book effort');
@@ -5476,8 +4885,6 @@
       }
       if (!ensureWritable()) return;
       if (!hasColumn('consumed')) {
-        // Booking used to fall back on column M, and wrote hours over whatever
-        // an older sheet kept there. It now needs a column made for it.
         showFloatingToast('To book effort, add a column headed “Consumed” to the plan tab.', 'error');
         return;
       }
@@ -5487,7 +4894,6 @@
 
     function closeTimesheetModal() { hideModal('timesheet-modal'); }
 
-    /** Deliverables worth booking against: man-hour work, optionally started. */
     function timesheetCandidates() {
       var startedOnly = $('timesheet-scope') ? $('timesheet-scope').checked : true;
       var now = today();
@@ -5586,7 +4992,6 @@
       changes.forEach(function (c) { c.task.consumed = c.after; });
       renderTasksAndTracks();
 
-      // One write per deliverable, but only for the ones that moved.
       var pending = changes.length;
       var failed = 0;
       changes.forEach(function (c) {
@@ -5608,14 +5013,9 @@
       });
     }
 
-    /* ================================================================
-     * Hours dialog: allocations and real bookings (the capacity tab)
-     * ================================================================ */
-
     var HOURS_FIELDS = ['unit', 'from', 'to', 'figure', 'booked', 'bookedOn'];
     var hoursDraft = [];
 
-    /** What a capacity row looks like in the dialog: text, as typed. */
     function hoursDraftRow(c) {
       var figure = '';
       if (c && isAllocation(c)) {
@@ -5655,7 +5055,6 @@
 
     function closeHoursModal() { hideModal('hours-modal'); }
 
-    /** A new row, for the first selected unit and the span of the plan. */
     function addHoursRow(silent) {
       var row = hoursDraftRow(null);
       var picked = state.units.filter(function (u) { return state.selectedUnits.has(u); });
@@ -5673,7 +5072,6 @@
       if (silent !== true) renderHoursRows();
     }
 
-    /** What the Allocated cell will be read as, shown beside it while typing. */
     function describeHoursFigure(row) {
       var figure = parseCapacityFigure(row.figure);
       if (!figure) return { text: '', ok: true };
@@ -5733,7 +5131,6 @@
       if (!row) return;
       var key = el.dataset.k;
       row[key] = el.value;
-      // A new booked figure is one read today, unless a date is given for it.
       if (key === 'booked' && row.bookedOn === row.initial.bookedOn) {
         row.bookedOn = el.value.trim() === '' ? '' : toISO(today());
         var dateInput = document.querySelector('#hours-body [data-i="' + i + '"][data-k="bookedOn"]');
@@ -5765,11 +5162,6 @@
         (changed ? ' — ' + changed + ' row(s) changed' : '');
     }
 
-    /**
-     * The fields of a dialog row that differ from the sheet, or null. A new
-     * row with neither an allocation nor a booking says nothing yet, whatever
-     * its dates and unit were filled in with: it is left out.
-     */
     function hoursRowChanges(row) {
       if (!row.rowNum && String(row.figure || '').trim() === '' && String(row.booked || '').trim() === '') return null;
       var changes = null;
@@ -5833,7 +5225,6 @@
         return;
       }
 
-      // Shown at once; the sheet is then re-read so new rows get their place.
       var before = state.capacity;
       state.capacity = hoursDraft.map(function (row) {
         var c = normalizeCapacityRow(row);
@@ -5858,15 +5249,6 @@
         });
     }
 
-    /* ================================================================
-     * Baseline, one deliverable at a time
-     * ================================================================ */
-
-    /**
-     * Adds just this deliverable to the committed plan. Re-capturing the whole
-     * baseline would quietly adopt every slip since, so a deliverable created
-     * mid-flight joins on its own terms and the rest keeps its commitment.
-     */
     function baselineTaskFromModal() {
       var task = editingTask;
       if (!task) return;
@@ -5909,10 +5291,6 @@
       errEl.classList.remove('hidden');
     }
 
-    /* ================================================================
-     * Summary panel
-     * ================================================================ */
-
     function toggleSummaryPanel(open) {
       state.summaryPanelOpen = (open !== undefined) ? !!open : !state.summaryPanelOpen;
       var panel = $('summary-panel');
@@ -5949,10 +5327,6 @@
       renderSummaryPanel();
     }
 
-    /**
-     * Spreads every deliverable's amount evenly across its days, then buckets
-     * the result per calendar year, per stage and per unit.
-     */
     function computeSummary() {
       var activeTasks = getActiveTasks();
       var totalMh = 0;
@@ -6295,7 +5669,6 @@
         '</tr></tfoot></table></div></div>';
     }
 
-    /** Exports the currently displayed matrix as CSV. */
     function exportSummaryCsv() {
       var summary = state.lastSummary || computeSummary();
       var rows = [];
@@ -6344,11 +5717,6 @@
       downloadCsv('gantt-summary-' + toISO(today()) + '.csv', toCsv(rows));
     }
 
-    /**
-     * Unit x month load table. Each cell shows the demand in FTE against the
-     * declared capacity, coloured by how hard the unit is being pushed, so a
-     * hiring gap or an idle team is visible at a glance rather than inferred.
-     */
     function renderCapacityView() {
       if (!hasCapacityData()) {
         return '<div class="border border-slate-300 rounded-xl bg-white p-6 text-center">' +
@@ -6367,7 +5735,6 @@
 
       var cap = computeCapacity();
       var buckets = cap.buckets;
-      // Hours or FTE: the same figures, a month of one FTE being 1580 / 12 h.
       var inHours = state.capacityUnit === 'h';
       var k = inHours ? HOURS_PER_FTE_MONTH : 1;
       var unitName = inHours ? 'h' : 'FTE';
@@ -6442,7 +5809,6 @@
         var avgDemand = row.totalDemand / buckets.length;
         var avgCapacity = row.totalCapacity / buckets.length;
         var totalTone = loadColor(avgDemand, avgCapacity);
-        // In hours the total is a sum over the months shown; in FTE, an average.
         html += '<td class="py-2 px-3 text-right font-mono bg-indigo-50/50" style="color:' + totalTone.text + '">' +
           (inHours
             ? '<div class="leading-tight"><div class="font-black text-xs">' + formatNumber(row.totalDemand * k) + ' h</div>' +
@@ -6456,8 +5822,6 @@
         '<td class="py-2.5 px-3 uppercase tracking-wider text-[11px] border-r border-slate-300 sticky left-0 bg-slate-200 z-10">All units</td>';
       buckets.forEach(function (b) {
         var t = cap.totals[b.key];
-        // Coloured by whether any unit is short, not by the netted total,
-        // which would paint an unstaffable month as merely "at capacity".
         var tone = t.shortUnits.length
           ? loadColor(t.capacity + t.shortFte, t.capacity)
           : loadColor(t.demand, t.capacity);
@@ -6490,10 +5854,6 @@
       if (state.summaryPanelOpen) renderSummaryPanel();
     }
 
-    /**
-     * What has moved since the plan was committed. Without a baseline there is
-     * nothing to compare against, so the view offers to capture one.
-     */
     function renderDriftView() {
       var captureBar =
         '<div class="flex items-center justify-between gap-3 border border-slate-300 rounded-xl bg-white px-4 py-3 shadow-sm">' +
@@ -6536,7 +5896,6 @@
         drifted.push({ task: t, drift: d });
       });
 
-      // Deliverables present at capture time that no longer appear.
       var liveRows = {};
       tasks.forEach(function (t) { liveRows[t.rowNum] = true; });
       var dropped = state.baseline.items.filter(function (b) { return !liveRows[b.rowNum]; });
@@ -6637,11 +5996,6 @@
       if (restore) restore.onclick = restorePreviousBaselineNow;
     }
 
-    /**
-     * Re-capturing adopts every slip since the last capture, which is the
-     * opposite of what a baseline is for - so it asks first, and the one it
-     * replaces is kept in a hidden tab, ready to be restored from here.
-     */
     function captureBaseline() {
       if (!ensureWritable()) return;
       var current = state.baseline;
@@ -6657,8 +6011,6 @@
       callBackend('saveBaseline', [state.connectedSheetId],
         function (res) {
           updateStatus('Connected', 'connected');
-          // Freeze what is on screen rather than waiting for a reload, so the
-          // drift table is immediately consistent with the chart.
           var items = state.tasks.map(function (t) {
             return { rowNum: t.rowNum, trackId: t.trackId, title: t.title,
                      start: t.start, end: t.end, amount: t.amount };
@@ -6701,14 +6053,6 @@
           showFloatingToast('Could not clear the baseline tab.', 'error');
         });
     }
-
-    /* ================================================================
-     * Data check
-     *
-     * The backend looks for the mistakes that leave the chart wrong without
-     * anything looking broken - a ref copied with its row, money counted as
-     * hours, a date stored as text and read day first - and names the rows.
-     * ================================================================ */
 
     function renderChecksBadge() {
       var badge = $('checks-badge');
@@ -6771,7 +6115,6 @@
       body.innerHTML = html;
     }
 
-    /** Swaps the baseline with the one kept before the last Re-capture or Clear. */
     function restorePreviousBaselineNow() {
       if (!ensureWritable() || !state.previousBaseline) return;
       var prev = state.previousBaseline;
@@ -6791,7 +6134,6 @@
         });
     }
 
-    /** Exports the deliverables currently passing the filters, one row each. */
     function exportPlanCsv() {
       var tasks = getActiveTasks().slice().sort(function (a, b) {
         return (a.stage || '').localeCompare(b.stage || '') ||
@@ -6831,7 +6173,6 @@
     }
 
     function downloadCsv(filename, csv) {
-      // A BOM keeps Excel from mangling accented unit names.
       var content = '﻿' + csv;
       try {
         var blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
@@ -6845,7 +6186,6 @@
         setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
         showFloatingToast('Summary exported as CSV', 'success');
       } catch (err) {
-        // Sandboxed iframes block downloads; fall back to a copyable window.
         console.warn('CSV download blocked, falling back to a window:', err);
         var win = window.open('', '_blank');
         if (win) {
@@ -6856,10 +6196,6 @@
         }
       }
     }
-
-    /* ================================================================
-     * Wiring
-     * ================================================================ */
 
     function restorePreferences() {
       state.connectedSheetId = storageGet('sheet_id', '');
@@ -6941,7 +6277,6 @@
 
       setupTimelineWheelDrag();
 
-      // Ctrl/Cmd + wheel zooms, like every other timeline tool.
       var container = $('canvas-container');
       if (container) {
         container.addEventListener('wheel', function (e) {
@@ -6952,7 +6287,6 @@
       }
 
       document.addEventListener('mousedown', function (e) {
-        // Close the dropdowns when clicking outside of them.
         if (!e.target.closest('#wheel-menu') && !e.target.closest('#view-menu') &&
             !e.target.closest('button')) {
           toggleWheelMenu(false);
@@ -7014,8 +6348,6 @@
         if (state.summaryPanelOpen) renderSummaryPanel();
       });
 
-      // Coming back to the tab should show current data at once rather than
-      // after another full interval.
       document.addEventListener('visibilitychange', function () {
         if (!document.hidden && state.autoRefreshSeconds > 0 && !state.fetchInFlight) {
           scheduleAutoRefreshSoon();
@@ -7023,7 +6355,6 @@
       });
     }
 
-    /** Editing is impossible over the direct-read fallback. */
     function forceReadOnly() {
       state.readOnly = true;
       document.body.classList.add('readonly-mode');
@@ -7032,10 +6363,6 @@
       var label = $('readonly-toggle-text');
       if (label) label.innerText = '🔒 Read-Only';
     }
-
-    /* ================================================================
-     * Public API (inline handlers in the markup call these)
-     * ================================================================ */
 
     window.initPlanner = initPlanner;
     window.toggleZeroMh = toggleZeroMh;
@@ -7068,7 +6395,7 @@
     window.pickExistingTrack = pickExistingTrack;
     window.openChecksModal = openChecksModal;
     window.closeChecksModal = closeChecksModal;
-    window.__getDensityColor = getDensityColor;   // measured by the contrast test
+    window.__getDensityColor = getDensityColor;
     window.closeTaskModal = closeTaskModal;
     window.saveTaskModal = saveTaskModal;
     window.toggleTracking = toggleTracking;
@@ -7092,10 +6419,6 @@
     window.openResolveModal = openResolveModal;
     window.closeResolveModal = closeResolveModal;
     window.applyResolvePlan = applyResolvePlan;
-
-    /* ================================================================
-     * Boot
-     * ================================================================ */
 
     function boot() {
       restorePreferences();

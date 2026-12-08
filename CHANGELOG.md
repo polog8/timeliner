@@ -2,7 +2,7 @@
 
 Récapitulatif de tout ce qui a été corrigé et ajouté depuis la version initiale
 du dossier `Code` (commit `2f04b22`, `code.gs` 290 lignes + `index.html` 2015 lignes).
-État actuel : `code.gs` 2 591 lignes, `index.html` 7 117 lignes, `portfolio.html` 2 447 lignes,
+État actuel : `code.gs` 2 092 lignes, `index.html` 6 440 lignes, `portfolio.html` 2 212 lignes,
 plus un dossier `Template`.
 
 Les fonctions et la logique de fonctionnement d'origine ont été conservées — voir
