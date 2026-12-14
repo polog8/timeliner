@@ -50,6 +50,7 @@ is simply not drawn. Extra tabs of your own are safe — only these five are rea
 | K | Currency | `EUR` (or `euro`, `€`) marks a monetary item. Anything else, blank included, means man-hours. |
 | L | Unit | Department or team. Drives the filter chips and colours. Blank becomes `Unassigned`. |
 | M | Consumed | Hours actually booked, **cumulative** since the deliverable started. Fills the bar against the plan. Read **only under this header** (or Spent, Booked, Consommé): without it booking is off, rather than written into a column of yours. |
+| N | Predecessor | **Optional.** The ref of the deliverable this one follows — several separated by commas when it waits for more than one. Drawn as a dashed line from the end of that one to the start of this one; when that one slips in the planner, this one is pushed to the next working day after it ends, and so on down the chain. Read only under this header (or After, Après, Prédécesseur); linking from the planner adds the column when it is missing. |
 
 Columns are found by their header, so they can be moved — the planner recognises
 `Title/Titre`, `Line/Track/Lane`, `Stage/Phase`, `Amount/Montant`, `Start/Début/Date de début`,
@@ -94,13 +95,27 @@ of skipped rows is reported when the sheet loads. Type real dates — `dd/mm/yyy
 the per-year summary are built. The conversion is **1580 h/year = 1 FTE** (131.7 h/month),
 fixed in the code — not a cell you can change.
 
+## Links between deliverables
+
+A link is a ref in the `Predecessor` column, not a formula: it survives inserted rows
+and moved dates, and the planner keeps it. A linked deliverable never starts before the
+one it follows has ended. Moving or extending a deliverable in the planner pushes
+whatever follows it and would now start too early to the next working day after it
+ends — Monday when it ends on a Friday — keeping its length, all the way down the chain,
+while anything with room to spare stays where it is; one Ctrl+Z puts everything back.
+A date changed directly in the sheet pushes nothing: the link is drawn in red, the data
+check lists it, and its panel pushes what follows in one click. The data check also
+reports a ref that is not in the plan, a ref used by several rows, a deliverable said to
+follow itself, a loop, and a link to a deliverable with no dates.
+
 ## What the sample shows
 
 A fictitious product-development programme, Jan 2026 → Dec 2027: 26 rows over 5 stages,
 19 chart rows and 7 units, 12 gates across the three gate tabs. It deliberately includes a
 follow-up row inheriting its stage (`TRK-01`), four `EUR` items, two zero-effort
 deliverables (hidden until the *0-Mh* toggle is on), and one parked `N/A` row. It contains
-no collision, so a clean import shows no red.
+no collision, so a clean import shows no red. Twelve deliverables follow another one
+(`Predecessor`, column N), along their lines and across them; `D-020` waits for two.
 
 Colour coding on the `plan` tab is conditional formatting, purely for your benefit in the
 spreadsheet — the planner does not read it:

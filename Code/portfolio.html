@@ -128,7 +128,14 @@
     .grid-row { height: var(--row-height); border-bottom: 1px solid rgba(203,213,225,0.4); position: relative; }
     body.density-compact .grid-row { border-bottom-color: rgba(203,213,225,0.25); }
 
+    #links-layer { position: absolute; top: 0; left: 0; z-index: 1; pointer-events: none; overflow: visible; }
+    #links-layer .link { fill: none; stroke: #64748b; stroke-width: 1.5; stroke-dasharray: 5 4; marker-end: url(#link-arrow); }
+    #links-layer .link.late { stroke: #dc2626; stroke-width: 1.75; marker-end: url(#link-arrow-late); }
+    #links-layer .link.focus { stroke: #0f172a; stroke-width: 2.25; marker-end: url(#link-arrow-focus); }
+    #links-layer .link.late.focus { stroke: #991b1b; marker-end: url(#link-arrow-late); }
+    #links-layer.has-focus .link:not(.focus) { opacity: 0.35; }
     .task-bar {
+      z-index: 2;
       position: absolute; top: calc((var(--row-height) - var(--bar-height)) / 2);
       height: var(--bar-height); border-radius: 4px;
       display: flex; align-items: center; overflow: hidden;
@@ -293,6 +300,8 @@
             <input type="checkbox" id="line-labels-toggle" onchange="toggleLineLabels(this.checked)" checked class="accent-indigo-600 cursor-pointer"></label>
           <label class="row"><span>Only each person's own unit</span>
             <input type="checkbox" id="own-unit-toggle" onchange="toggleOwnUnit(this.checked)" class="accent-indigo-600 cursor-pointer"></label>
+          <label class="row" title="A dashed line from the end of a deliverable to the start of each one that follows it"><span>Links between deliverables</span>
+            <input type="checkbox" id="links-toggle" onchange="toggleLinks(this.checked)" checked class="accent-indigo-600 cursor-pointer"></label>
           <div class="sep"></div>
           <div class="menu-title">Hours tracking</div>
           <label class="row" title="Hours booked against the estimate on each subject, person and unit heading"><span>Bar on each heading</span>
@@ -455,6 +464,7 @@
       unitsInitialised: false,
       selectedUnits: new Set(),
       ownUnitOnly: false,
+      showLinks: true,
       showTracking: true,
       trackingReal: true,
       trackingActivities: true,
@@ -619,6 +629,9 @@
             var isEuro = /^(euro|euros|eur|€)$/i.test(String(t.currency || '').trim());
             var amount = typeof t.amount === 'number' ? t.amount : 0;
             return {
+              key: (p.id || ('plan_' + idx)) + '|' + t.rowNum,
+              ref: t.ref ? String(t.ref).trim() : '',
+              predecessor: t.predecessor ? String(t.predecessor).trim() : '',
               rowNum: t.rowNum,
               trackId: t.trackId,
               stage: t.stage || '',
@@ -1164,6 +1177,176 @@
           }
         });
       })(tree);
+      renderLinks();
+    }
+
+    function splitRefs(text) {
+      return String(text === null || text === undefined ? '' : text).split(/[,;\n]+/).map(function (part) {
+        return part.trim();
+      }).filter(function (part) { return part !== ''; });
+    }
+
+    function looseRef(ref) {
+      return String(ref || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    }
+
+    function refLookup(tasks) {
+      var exact = {};
+      var loose = {};
+      tasks.forEach(function (t) {
+        var ref = String(t.ref || '').trim();
+        if (!ref) return;
+        (exact[ref] = exact[ref] || []).push(t);
+        (loose[looseRef(ref)] = loose[looseRef(ref)] || []).push(t);
+      });
+      return function (part) {
+        if (exact.hasOwnProperty(part)) return exact[part];
+        var key = looseRef(part);
+        return loose.hasOwnProperty(key) ? loose[key] : null;
+      };
+    }
+
+    function resolveRefs(text, lookup) {
+      var out = [];
+      splitRefs(text).forEach(function (part) {
+        var found = lookup(part);
+        if (!found && /\s/.test(part)) {
+          part.split(/\s+/).forEach(function (piece) { out.push({ text: piece, tasks: lookup(piece) || [] }); });
+        } else {
+          out.push({ text: part, tasks: found || [] });
+        }
+      });
+      return out;
+    }
+
+    function isLateLink(link) {
+      return link.to.start <= link.from.end;
+    }
+
+    function linkPath(a, b) {
+      var stub = 8;
+      var x1 = a.x + a.w;
+      var y1 = a.top + a.h / 2;
+      var x2 = b.x;
+      var y2 = b.top + b.h / 2;
+      if (Math.abs(y1 - y2) < 1) {
+        if (x2 - x1 >= 14) return 'M' + x1 + ',' + y1 + 'H' + x2;
+        var top = Math.min(a.top, b.top);
+        return 'M' + (x1 - 4) + ',' + top + 'C' + (x1 - 4) + ',' + (top - 11) + ' ' + (x2 + 4) + ',' + (top - 11) +
+          ' ' + (x2 + 4) + ',' + (top - 1);
+      }
+      if (x2 - x1 >= 2 * stub) return 'M' + x1 + ',' + y1 + 'H' + (x2 - stub) + 'V' + y2 + 'H' + x2;
+      var edge = y2 > y1 ? a.rowTop + a.rowH : a.rowTop;
+      return 'M' + x1 + ',' + y1 + 'H' + (x1 + stub) + 'V' + edge + 'H' + (x2 - stub) + 'V' + y2 + 'H' + x2;
+    }
+
+    function planLinks(plan) {
+      var lookup = refLookup(plan.tasks);
+      var links = [];
+      plan.tasks.forEach(function (t) {
+        if (!t.predecessor) return;
+        var seen = [];
+        resolveRefs(t.predecessor, lookup).forEach(function (r) {
+          if (r.tasks.length !== 1 || r.tasks[0] === t || seen.indexOf(r.tasks[0]) !== -1) return;
+          seen.push(r.tasks[0]);
+          links.push({ from: r.tasks[0], to: t });
+        });
+      });
+      return links;
+    }
+
+    function allLinks() {
+      var out = [];
+      state.plans.forEach(function (plan) {
+        if (!plan.ok || plan.duplicateOf) return;
+        out = out.concat(planLinks(plan));
+      });
+      return out;
+    }
+
+    function renderLinks() {
+      var layer = $('rows-layer');
+      if (!layer || !state.showLinks) return;
+      var links = allLinks();
+      if (!links.length) return;
+      var boxes = {};
+      Array.prototype.forEach.call(layer.querySelectorAll('.task-bar[data-key]'), function (el) {
+        var row = el.parentNode;
+        boxes[el.dataset.key] = { x: el.offsetLeft, w: el.offsetWidth, top: row.offsetTop + el.offsetTop,
+                                  h: el.offsetHeight, rowTop: row.offsetTop, rowH: row.offsetHeight };
+      });
+      var NS = 'http://www.w3.org/2000/svg';
+      var svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('id', 'links-layer');
+      svg.setAttribute('width', Math.max(layer.scrollWidth, state.totalDays * state.dayWidth));
+      svg.setAttribute('height', layer.scrollHeight);
+      svg.setAttribute('aria-hidden', 'true');
+      var defs = document.createElementNS(NS, 'defs');
+      [['link-arrow', '#64748b'], ['link-arrow-late', '#dc2626'], ['link-arrow-focus', '#0f172a']].forEach(function (m) {
+        var marker = document.createElementNS(NS, 'marker');
+        marker.setAttribute('id', m[0]);
+        marker.setAttribute('viewBox', '0 0 8 8');
+        marker.setAttribute('refX', '8');
+        marker.setAttribute('refY', '4');
+        marker.setAttribute('markerWidth', '7');
+        marker.setAttribute('markerHeight', '7');
+        marker.setAttribute('markerUnits', 'userSpaceOnUse');
+        marker.setAttribute('orient', 'auto');
+        var tip = document.createElementNS(NS, 'path');
+        tip.setAttribute('d', 'M0,0 L8,4 L0,8 z');
+        tip.setAttribute('fill', m[1]);
+        marker.appendChild(tip);
+        defs.appendChild(marker);
+      });
+      svg.appendChild(defs);
+      var drawn = 0;
+      links.forEach(function (link) {
+        var a = boxes[link.from.key];
+        var b = boxes[link.to.key];
+        if (!a || !b) return;
+        var path = document.createElementNS(NS, 'path');
+        path.setAttribute('d', linkPath(a, b));
+        path.setAttribute('class', 'link' + (isLateLink(link) ? ' late' : ''));
+        path.setAttribute('data-from', link.from.key);
+        path.setAttribute('data-to', link.to.key);
+        svg.appendChild(path);
+        drawn++;
+      });
+      if (drawn) layer.insertBefore(svg, layer.firstChild);
+    }
+
+    function focusLinks(key) {
+      var svg = $('links-layer');
+      if (!svg) return;
+      var any = false;
+      Array.prototype.forEach.call(svg.querySelectorAll('.link'), function (path) {
+        var on = !!key && (path.getAttribute('data-from') === key || path.getAttribute('data-to') === key);
+        if (on) any = true;
+        path.classList.toggle('focus', on);
+      });
+      svg.classList.toggle('has-focus', any);
+    }
+
+    function linkTooltipLines(task, plan) {
+      if (!task.predecessor && !plan.tasks.some(function (t) { return t.predecessor; })) return '';
+      var links = planLinks(plan);
+      var label = function (t) { return escapeHtml(t.ref || t.title); };
+      var preds = links.filter(function (l) { return l.to === task; });
+      var succs = links.filter(function (l) { return l.from === task; });
+      var html = '';
+      if (preds.length) {
+        html += '<br/>Follows: <strong>' + preds.map(function (l) {
+          return label(l.from) + (isLateLink(l) ? ' <span style="color:#fca5a5">(ends ' + toISO(l.from.end) + ', after this starts)</span>' : '');
+        }).join(', ') + '</strong>';
+      }
+      if (succs.length) html += '<br/>Followed by: <strong>' + succs.map(function (l) { return label(l.to); }).join(', ') + '</strong>';
+      return html;
+    }
+
+    function toggleLinks(on) {
+      state.showLinks = !!on;
+      storageSet('show_links', state.showLinks ? '1' : '0');
+      renderRows();
     }
 
     function noticeBlock(notices) {
@@ -1502,6 +1685,7 @@
 
         var bar = document.createElement('div');
         bar.className = 'task-bar' + (isEuro ? ' is-eur' : '');
+        bar.dataset.key = task.key;
         bar.style.left = slot.left + 'px';
         bar.style.width = slot.width + 'px';
         var fill = readableBackground(tint.bar);
@@ -1613,8 +1797,10 @@
           effort +
           'Start: ' + toISO(task.start) + '<br/>' +
           'End: ' + toISO(task.end) + ' (' + duration + ' days)' +
+          linkTooltipLines(task, plan) +
           (task.comment ? '<br/>Comment: ' + escapeHtml(task.comment) : '');
         tip.style.display = 'block';
+        focusLinks(task.key);
       });
       bar.addEventListener('mousemove', function (e) {
         var tip = $('tooltip');
@@ -1625,7 +1811,7 @@
         tip.style.left = Math.max(4, left) + 'px';
         tip.style.top = Math.max(4, top) + 'px';
       });
-      bar.addEventListener('mouseleave', function () { $('tooltip').style.display = 'none'; });
+      bar.addEventListener('mouseleave', function () { $('tooltip').style.display = 'none'; focusLinks(null); });
     }
 
     function renderEmpty(title, hint) {
@@ -2131,6 +2317,7 @@
     window.toggleLineLabels = toggleLineLabels;
     window.toggleOwnUnit = toggleOwnUnit;
     window.toggleTracking = toggleTracking;
+    window.toggleLinks = toggleLinks;
     window.toggleViewMenu = toggleViewMenu;
     window.setDensity = setDensity;
     window.setLabelMode = setLabelMode;
@@ -2156,6 +2343,8 @@
       state.showMetrics = storageGet('show_metrics', '1') === '1';
       state.showLineLabels = storageGet('show_line_labels', '1') === '1';
       state.ownUnitOnly = storageGet('own_unit_only', '0') === '1';
+      state.showLinks = storageGet('show_links', '1') === '1';
+      $('links-toggle').checked = state.showLinks;
       Object.keys(TRACKING_PREFS).forEach(function (which) {
         var pref = TRACKING_PREFS[which];
         state[pref.key] = storageGet(pref.storage, '1') === '1';

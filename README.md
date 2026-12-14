@@ -58,6 +58,26 @@ against the effort its deliverables plan. Anything left empty is simply not
 drawn, and the View menu chooses which bars to show. The portfolio puts the same
 reckoning, compact, on each subject, person and unit heading.
 
+## Links between deliverables
+
+A deliverable that can only start once another has ended names it in the
+`Predecessor` column of the plan tab, by ref — several separated by commas when
+it waits for more than one. Because the link is a ref and not a formula or a row
+number, it survives inserted rows and moved dates. The planner draws it as a
+dashed line from the end of the first to the start of the next, behind the bars
+it passes, and red when the next one starts too early.
+
+The rule is that a linked deliverable never starts before the one it follows has
+ended. When a deliverable is moved or extended in the planner, whatever follows
+it and would now start too early is pushed to the next working day after it
+ends, keeping its length, all the way down the chain; anything with room to
+spare stays put. One Ctrl+Z puts everything back. A date changed directly in the
+sheet pushes nothing: the link turns red, and the ⚠ panel offers to push what
+follows in one click. The editor's *Follows (ref)* field sets the link, refuses
+an unknown ref or a loop, and adds the column to a sheet that does not have it;
+renaming a ref in the editor renames it wherever it is followed. The View menu
+hides the lines or switches the pushing off. The portfolio draws the same lines.
+
 ## Règles d'utilisation
 
 À donner à toute personne qui reçoit l'outil. Le détail de chaque piège, et de ce que
@@ -90,18 +110,25 @@ l'outil fait désormais contre lui, est dans [`ERREURS-UTILISATEUR.md`](ERREURS-
     des temps a besoin d'une colonne intitulée « Consumed ».
 11. **Les formules sont respectées** : l'outil n'écrase jamais une cellule calculée. Une
     date calculée ne se déplace donc pas à la souris : modifiez ce dont elle dépend.
+12. **Enchaînements : la Ref du livrable qui précède dans la colonne Predecessor**
+    (plusieurs séparées par des virgules), plutôt qu'une formule de date. Un livrable lié
+    ne commence jamais avant la fin de celui qu'il suit : quand celui-ci glisse dans le
+    planner, la suite est poussée (Ctrl+Z annule). Une date changée directement dans la
+    feuille ne pousse rien : le lien passe en rouge et le panneau ⚠ propose de pousser la
+    suite. Renommez une Ref depuis l'éditeur, pas dans la feuille, pour que les liens
+    suivent.
 
 **Dans le planner**
 
-12. **Regardez le badge ⚠ (Data check)** après toute modification importante de la
+13. **Regardez le badge ⚠ (Data check)** après toute modification importante de la
     feuille : il liste ce qui est probablement faux, avec les lignes, et les colonnes lues.
-13. **Baseline** : pour un livrable nouveau, *Add to baseline*. *Re-capture* et *Clear*
+14. **Baseline** : pour un livrable nouveau, *Add to baseline*. *Re-capture* et *Clear*
     demandent confirmation et gardent la précédente, que *Restore previous* rétablit.
-14. **Capacity en heures allouées sur la période** (From → To). Un chiffre sous 50 est
+15. **Capacity en heures allouées sur la période** (From → To). Un chiffre sous 50 est
     lu comme des FTE (1 FTE = 1580 h par an) ; écrivez « 40 h » pour quarante heures.
     Deux lignes qui se chevauchent pour la même unité s'additionnent.
-15. **Heures réellement pointées : le total cumulé**, avec sa date (colonnes Booked et
+16. **Heures réellement pointées : le total cumulé**, avec sa date (colonnes Booked et
     Booked on de `capacity`, ou bouton ✎ Hours de la barre de suivi). Rien n'est
     obligatoire : une case vide n'est simplement pas affichée.
-16. **À deux sur le même livrable, la dernière écriture gagne** : évitez de modifier la
+17. **À deux sur le même livrable, la dernière écriture gagne** : évitez de modifier la
     même chose en même temps.

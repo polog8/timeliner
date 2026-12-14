@@ -38,13 +38,14 @@ var PLAN_DEFAULT_COLS = {
   unit: 11
 };
 
-var PLAN_FIELDS = ['ref', 'title', 'trackId', 'stage', 'amount', 'start', 'end', 'comment', 'currency', 'unit', 'consumed'];
+var PLAN_FIELDS = ['ref', 'title', 'trackId', 'stage', 'amount', 'start', 'end', 'comment', 'currency', 'unit', 'consumed', 'predecessor'];
 
 var REQUIRED_PLAN_FIELDS = ['start', 'end'];
 
 var FIELD_LABELS = {
   ref: 'Ref', title: 'Title', trackId: 'Line', stage: 'Stage', amount: 'Amount',
-  start: 'Start', end: 'End', comment: 'Comment', currency: 'Currency', unit: 'Unit', consumed: 'Consumed'
+  start: 'Start', end: 'End', comment: 'Comment', currency: 'Currency', unit: 'Unit', consumed: 'Consumed',
+  predecessor: 'Predecessor'
 };
 
 var COLUMN_ALIASES = {
@@ -59,7 +60,9 @@ var COLUMN_ALIASES = {
   currency: ['currency', 'moneda', 'curr', 'devise', 'unite monetaire'],
   unit: ['unit', 'unidad', 'unite', 'unité', 'dept', 'department', 'departement', 'département', 'service', 'equipe', 'équipe', 'team'],
   consumed: ['consumed', 'spent', 'booked', 'consomme', 'consommé', 'temps passe', 'temps passé',
-             'heures consommees', 'heures consommées']
+             'heures consommees', 'heures consommées'],
+  predecessor: ['predecessor', 'predecessors', 'prédécesseur', 'prédécesseurs', 'predecesseur', 'predecesseurs',
+                'after', 'après', 'apres', 'follows', 'depends on', 'dépend de', 'depend de']
 };
 
 var MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -292,6 +295,7 @@ function getPlannerData(sheetIdOrUrl) {
       currency: isEuro ? 'EUR' : 'MH',
       mh: isEuro ? 0 : numAmount,
       consumed: toNumber_(pick_(row, cols.consumed)),
+      predecessor: cleanString_(pick_(row, cols.predecessor)),
       start: formatDateISO(startDate),
       end: formatDateISO(endDate),
       comment: cleanString_(pick_(row, cols.comment))
@@ -356,7 +360,8 @@ function checkPlan_(ctx) {
       row: i + 2,
       ref: pick_(row, cols.ref), title: pick_(row, cols.title), stage: pick_(row, cols.stage),
       amount: pick_(row, cols.amount), start: pick_(row, cols.start), end: pick_(row, cols.end),
-      currency: pick_(row, cols.currency), unit: pick_(row, cols.unit)
+      currency: pick_(row, cols.currency), unit: pick_(row, cols.unit),
+      predecessor: pick_(row, cols.predecessor)
     });
   });
   var byRow = {};
@@ -417,6 +422,7 @@ function checkPlan_(ctx) {
     add('warn', 'empty-ref', noRef.length + ' deliverable(s) without a ref',
       'Their lines are named after their position and change when a row is inserted above.', rowsOf(noRef));
   }
+  if (cols.predecessor >= 0) checkLinks_(raw, byRow, refs, add);
   var prefixOf = function (v) { return String(v).replace(/\d.*$/, ''); };
   var refPrefixes = {};
   Object.keys(refs).forEach(function (ref) { if (prefixOf(ref)) refPrefixes[prefixOf(ref)] = true; });
@@ -635,6 +641,80 @@ function columnLetter_(idx) {
     n = Math.floor((n - 1) / 26);
   }
   return out;
+}
+
+function checkLinks_(raw, byRow, refs, add) {
+  var loose = {};
+  Object.keys(refs).forEach(function (ref) {
+    var key = looseRef_(ref);
+    loose[key] = (loose[key] || []).concat(refs[ref]);
+  });
+  var rowInfo = {};
+  raw.forEach(function (r) { rowInfo[r.row] = r; });
+  var unknown = [], selfLinks = [], ambiguous = [], parked = [], late = [];
+  var edges = {};
+  raw.forEach(function (r) {
+    if (cleanString_(r.predecessor) === '') return;
+    var own = cleanString_(r.ref);
+    resolveRefList_(r.predecessor, refs, loose).forEach(function (link) {
+      if (!link.rows.length) { unknown.push({ row: r.row, text: link.text }); return; }
+      if (link.rows.length > 1) { ambiguous.push({ row: r.row, text: link.text }); return; }
+      var from = link.rows[0];
+      if (from === r.row || (own !== '' && looseRef_(own) === looseRef_(link.text))) { selfLinks.push(r.row); return; }
+      (edges[r.row] = edges[r.row] || []).push(from);
+      var pred = byRow[from];
+      var succ = byRow[r.row];
+      if (!pred || !succ) { parked.push({ row: r.row, text: link.text, missing: pred ? own || ('row ' + r.row) : link.text }); return; }
+      if (succ.start <= pred.end) late.push({ row: r.row, pred: pred, succ: succ });
+    });
+  });
+  if (unknown.length) {
+    add('warn', 'link-unknown', unknown.length + ' link(s) to a ref that is not in the plan',
+      unknown.map(function (u) { return 'row ' + u.row + ': “' + u.text + '”'; }).join(' · ') +
+      '. The Predecessor column holds the ref of the deliverable this one follows. Those links are ignored.',
+      unknown.map(function (u) { return u.row; }));
+  }
+  if (ambiguous.length) {
+    add('warn', 'link-ambiguous', ambiguous.length + ' link(s) to a ref used by several rows',
+      ambiguous.map(function (u) { return 'row ' + u.row + ': “' + u.text + '”'; }).join(' · ') +
+      '. Give each deliverable its own ref; until then those links are ignored.',
+      ambiguous.map(function (u) { return u.row; }));
+  }
+  if (selfLinks.length) {
+    add('warn', 'link-self', selfLinks.length + ' deliverable(s) said to follow themselves',
+      'Their Predecessor holds their own ref. That link is ignored.', selfLinks);
+  }
+  if (late.length) {
+    add('warn', 'link-late', late.length + ' deliverable(s) starting before the one they follow has ended',
+      late.map(function (l) {
+        return (l.succ.ref || 'row ' + l.row) + ' starts ' + l.succ.start + ', ' +
+          (l.pred.ref || 'its predecessor') + ' ends ' + l.pred.end;
+      }).join(' · ') + '. The planner draws those links in red and can push them back in one go.',
+      late.map(function (l) { return l.row; }));
+  }
+  if (parked.length) {
+    add('info', 'link-parked', parked.length + ' link(s) with an undated deliverable at one end',
+      parked.map(function (p) { return 'row ' + p.row + ' (' + p.missing + ' has no dates)'; }).join(' · ') +
+      '. Nothing is pushed along them until both have dates.', parked.map(function (p) { return p.row; }));
+  }
+  var state = {};
+  var cycles = [];
+  var visit = function (row, path) {
+    if (state[row] === 2) return;
+    if (state[row] === 1) {
+      var loop = path.slice(path.indexOf(row));
+      cycles.push(loop.map(function (n) { return cleanString_((rowInfo[n] || {}).ref) || ('row ' + n); }).join(' → '));
+      return;
+    }
+    state[row] = 1;
+    (edges[row] || []).forEach(function (next) { visit(next, path.concat([row])); });
+    state[row] = 2;
+  };
+  Object.keys(edges).forEach(function (row) { visit(Number(row), []); });
+  if (cycles.length) {
+    add('warn', 'link-cycle', cycles.length + ' loop(s) in the links',
+      cycles.join(' · ') + ': each one waits for the next. Nothing is pushed around a loop; remove one of its links.');
+  }
 }
 
 function columnsForDisplay_(described) {
@@ -1481,6 +1561,7 @@ function updateTaskFields(rowNum, fields, sheetIdOrUrl) {
   var row = located.row;
   var cols = resolvePlanColumns_(planSheet);
   var patch = fields || {};
+  if (patch.predecessor !== undefined && patch.predecessor !== null) ensurePredecessorColumn_(planSheet, cols);
 
   var DATE_FIELDS = { start: true, end: true };
   var NUMBER_FIELDS = { amount: true, consumed: true };
@@ -1499,9 +1580,12 @@ function updateTaskFields(rowNum, fields, sheetIdOrUrl) {
       value = isBlankOrNA_(value) ? 'N/A' : coerceDateForCell_(value);
     } else if (NUMBER_FIELDS[key]) {
       value = toNumber_(value);
+    } else if (key === 'predecessor') {
+      value = formatRefList_(value);
     }
     cells.push({ row: row, col: cols[key] + 1, value: value, field: key });
   });
+  markRefCellsAsText_(planSheet, cells);
 
   if (!cells.length && missing.length) {
     throw new Error('The "plan" tab has no ' + missing.map(function (k) { return FIELD_LABELS[k]; }).join(', ') +
@@ -1523,6 +1607,9 @@ function updateTaskFieldsBatch(updates, sheetIdOrUrl) {
   var ss = getSpreadsheet(sheetIdOrUrl);
   var planSheet = requirePlanSheet_(ss);
   var cols = resolvePlanColumns_(planSheet);
+  if (list.some(function (u) { return u.fields && u.fields.predecessor !== undefined && u.fields.predecessor !== null; })) {
+    ensurePredecessorColumn_(planSheet, cols);
+  }
   var index = buildRowIndex_(planSheet, cols);
   var NUMBER_FIELDS = { amount: true, consumed: true };
   var DATE_FIELDS = { start: true, end: true };
@@ -1540,9 +1627,11 @@ function updateTaskFieldsBatch(updates, sheetIdOrUrl) {
       var value = fields[key];
       if (DATE_FIELDS[key]) value = isBlankOrNA_(value) ? 'N/A' : coerceDateForCell_(value);
       else if (NUMBER_FIELDS[key]) value = toNumber_(value);
+      else if (key === 'predecessor') value = formatRefList_(value);
       cells.push({ row: located.row, col: cols[key] + 1, value: value, field: key });
     });
   });
+  markRefCellsAsText_(planSheet, cells);
   if (!cells.length && missing.length) {
     throw new Error('The "plan" tab has no ' + missing.map(function (k) { return FIELD_LABELS[k]; }).join(', ') +
       ' column, so this could not be saved.');
@@ -1654,6 +1743,68 @@ function updateTaskDatesBatch(updates, sheetIdOrUrl) {
     success: true, count: Object.keys(rows).length, moved: moved,
     kept: result.kept.map(function (k) { return { rowNum: k.row, field: k.field }; })
   };
+}
+
+function ensurePredecessorColumn_(planSheet, cols) {
+  if (cols.predecessor >= 0) return cols.predecessor;
+  var at = freeColumnRightOf_(planSheet, cols);
+  if (at >= planSheet.getMaxColumns()) {
+    planSheet.insertColumnsAfter(planSheet.getMaxColumns(), at - planSheet.getMaxColumns() + 1);
+  }
+  var header = planSheet.getRange(1, at + 1);
+  header.setValue(FIELD_LABELS.predecessor);
+  if (at > 0) {
+    try {
+      planSheet.getRange(1, at).copyTo(header, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+    } catch (err) {
+      header.setFontWeight && header.setFontWeight('bold');
+    }
+  }
+  cols.predecessor = at;
+  return at;
+}
+
+function splitRefs_(text) {
+  return cleanString_(text).split(/[,;\n]+/).map(function (part) {
+    return part.replace(/^\s+|\s+$/g, '');
+  }).filter(function (part) { return part !== ''; });
+}
+
+function formatRefList_(value) {
+  if (value instanceof Array) return value.map(cleanString_).filter(function (v) { return v !== ''; }).join(', ');
+  return splitRefs_(value).join(', ');
+}
+
+function markRefCellsAsText_(sheet, cells) {
+  cells.forEach(function (c) {
+    if (c.field !== 'predecessor') return;
+    var range = sheet.getRange(c.row, c.col);
+    if (range.getFormulas()[0][0] === '' && range.setNumberFormat) range.setNumberFormat('@');
+  });
+}
+
+function looseRef_(ref) {
+  return cleanString_(ref).toLowerCase().replace(/\s+/g, ' ');
+}
+
+function resolveRefList_(text, exact, loose) {
+  var found = [];
+  var lookup = function (part) {
+    if (exact.hasOwnProperty(part)) return exact[part];
+    var key = looseRef_(part);
+    return loose.hasOwnProperty(key) ? loose[key] : null;
+  };
+  splitRefs_(text).forEach(function (part) {
+    var rows = lookup(part);
+    if (rows || !/\s/.test(part)) {
+      found.push({ text: part, rows: rows || [] });
+      return;
+    }
+    part.split(/\s+/).forEach(function (piece) {
+      found.push({ text: piece, rows: lookup(piece) || [] });
+    });
+  });
+  return found;
 }
 
 function updateTaskDates(rowNum, startStr, endStr, sheetIdOrUrl) {

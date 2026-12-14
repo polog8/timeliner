@@ -137,6 +137,11 @@ on 2026-12-01. Its dates were 2026-01-05 → 2026-01-30. »
 | 3.9 | Ordre de l'onglet `tracks` tapé en texte | Lu 0 : la ligne passait en premier. | 🔎 |
 | 3.10 | Onglet `stages` avec un en-tête « Stages » | Un stage « Stages » apparaît. | 🔎 |
 | 3.11 | Onglet nommé `plan ` (espace à la fin) | « Sheet "plan" not found ». | ✅ trouvé malgré l'espace |
+| 3.12 | Faute de frappe dans Predecessor (`D-01` pour `D-001`) | Le lien est ignoré : rien n'est poussé. | ✅ l'éditeur refuse une Ref inconnue ; 🔎 dans la feuille, « link to a ref that is not in the plan », avec la ligne |
+| 3.13 | Ref renommée dans la feuille alors qu'un autre livrable la suit | Le lien pointe vers une Ref qui n'existe plus. | ✅ renommée dans l'éditeur, elle est renommée partout où elle est suivie ; 🔎 renommée dans la feuille, le lien est signalé |
+| 3.14 | Deux livrables qui se suivent l'un l'autre (boucle) | Aucun ne pourrait jamais commencer. | ✅ l'éditeur refuse ; 🔎 dans la feuille, la boucle est signalée et rien n'est poussé autour |
+| 3.15 | Date changée directement dans la feuille, avant la fin de ce qu'il suit | La suite n'est pas poussée : la feuille n'appelle pas l'outil. | 🔎 le lien est dessiné en rouge, signalé, et le panneau ⚠ pousse la suite en un clic |
+| 3.16 | Enchaînement fait par une formule de date (`=G5+3`) | La formule est gardée, donc la date ne se déplace pas à la souris. | ⚪ préférez la colonne Predecessor : l'outil tient alors le lien lui-même |
 
 ---
 

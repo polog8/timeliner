@@ -63,6 +63,21 @@ PLAN = [
     ("D-026", "Post-launch marketing kit",           "", STAGES[4],    150, "N/A",        "N/A",         "Dates not fixed: ignored until both are set","A. Martin","Not started", "",    "Program", 0),
 ]
 
+PREDECESSORS = {
+    "D-002": "D-001",
+    "D-005": "D-003",
+    "D-006": "D-005",
+    "D-007": "D-003",
+    "D-008": "D-007",
+    "D-013": "D-012",
+    "D-016": "D-009",
+    "D-017": "D-008",
+    "D-019": "D-017",
+    "D-020": "D-016, D-010",
+    "D-022": "D-014",
+    "D-024": "D-022",
+}
+
 CAPACITY = [
     ("Program",     D(2026,1,1),  D(2026,2,28),  340,  335,  D(2026,11,30)),
     ("Program",     D(2027,10,1), D(2027,12,31), 900,  None, None),
@@ -191,6 +206,7 @@ cols = [
     ("K", "Currency", "EUR (or euro / the euro sign) marks a monetary item, drawn in green and totalled separately. Anything else, including blank, means man-hours."),
     ("L", "Unit", "Department or team. Drives the filter chips and the per-unit colour. Blank becomes \"Unassigned\"."),
     ("M", "Consumed", "Hours actually booked against the deliverable since it started, cumulative - not this week's hours. Fills the bar in proportion to the plan. Read only under this header (or Spent / Booked / Consommé): without it, booking is off rather than written into somebody else's column."),
+    ("N", "Predecessor", "OPTIONAL. The ref of the deliverable this one follows - several separated by commas when it waits for more than one. The planner draws a dashed line from the end of that one to the start of this one, and when that one slips this one is pushed to the next working day after it ends, and so on down the chain. Read only under this header (or After / Après / Prédécesseur); linking from the planner adds the column when it is missing."),
 ]
 for letter, hdr, desc in cols:
     put(f"B{r}", letter, bold=True)
@@ -214,6 +230,7 @@ notes = [
     "To fill this in you need a Ref, a Title, a Stage, an Amount and two dates. Everything else is optional, and column C is written by the planner, not by you.",
     "Columns are found by their header, so they can be moved: the planner recognises, among others, Title/Titre, Line/Track/Lane, Stage/Phase, Amount/Montant, Start/Début/Date de début, End/Fin/Date de fin, Currency/Devise, Unit/Département, Consumed/Consommé. The FIRST column with a recognised header wins. A column whose header is not recognised is read at its usual position only if no recognised column sits there. The planner's Data check lists the column each field was read from.",
     "Formulas are safe: the planner never overwrites a cell that holds one. A date computed by a formula cannot be dragged - change what it is computed from.",
+    "Links between deliverables live in the Predecessor column, by ref, so they survive inserted rows and moved dates. A linked deliverable never starts before the one it follows has ended: in the planner, moving or extending one pushes what follows it, and Ctrl+Z puts everything back.",
     "Adding extra tabs is safe - only the named tabs are read.",
     "The planner can edit the plan tab back: drag a bar sideways to reschedule it, drag it onto another track to move it there, double-click an empty spot on a track to create a deliverable, and use the editor to change the title, track, stage, dates, amount, currency, unit and comment.",
     "Removing a deliverable from the chart only blanks its two date cells (they become N/A), and a note on the start cell keeps the dates it had. The row, its title and its amount stay in the sheet, and setting dates again brings it straight back.",
@@ -282,8 +299,8 @@ readme.merge_cells(start_row=r, start_column=2, end_row=r, end_column=6)
 
 
 plan = wb.create_sheet("plan")
-headers = ["Ref", "Title", "Line", "Stage", "Amount", "Start", "End", "Comment", "Owner", "Status", "Currency", "Unit", "Consumed"]
-widths  = [10, 40, 11, 34, 11, 12, 12, 42, 12, 13, 11, 14, 12]
+headers = ["Ref", "Title", "Line", "Stage", "Amount", "Start", "End", "Comment", "Owner", "Status", "Currency", "Unit", "Consumed", "Predecessor"]
+widths  = [10, 40, 11, 34, 11, 12, 12, 42, 12, 13, 11, 14, 12, 14]
 for i, (h, w) in enumerate(zip(headers, widths), start=1):
     plan.cell(row=1, column=i, value=h)
     plan.column_dimensions[get_column_letter(i)].width = w
@@ -293,12 +310,13 @@ plan.freeze_panes = "C2"
 plan.column_dimensions["C"].hidden = True
 
 for ri, row in enumerate(PLAN, start=2):
+    row = tuple(row) + (PREDECESSORS.get(row[0], ""),)
     for ci, value in enumerate(row, start=1):
         cell = plan.cell(row=ri, column=ci, value=value if value != "" else None)
         cell.font = Font(name=FONT, size=10, color=INK)
         cell.border = BOX
         cell.alignment = Alignment(vertical="center",
-                                   horizontal="right" if ci == 5 else ("center" if ci in (3, 6, 7, 10, 11) else "left"))
+                                   horizontal="right" if ci == 5 else ("center" if ci in (3, 6, 7, 10, 11, 14) else "left"))
         if ci == 5:
             cell.number_format = "#,##0"
         if ci in (6, 7) and isinstance(value, dt.date):

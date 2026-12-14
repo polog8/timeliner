@@ -243,7 +243,16 @@
     .track-label .unit-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
     body:not(.show-track-labels) .track-label { display: none; }
 
+    #links-layer { position: absolute; top: 0; left: 0; z-index: 1; pointer-events: none; overflow: visible; }
+    #links-layer .link { fill: none; stroke: #64748b; stroke-width: 1.5; stroke-dasharray: 5 4; marker-end: url(#link-arrow); }
+    #links-layer .link.late { stroke: #dc2626; stroke-width: 1.75; marker-end: url(#link-arrow-late); }
+    #links-layer .link.focus { stroke: #0f172a; stroke-width: 2.25; marker-end: url(#link-arrow-focus); }
+    #links-layer .link.late.focus { stroke: #991b1b; marker-end: url(#link-arrow-late); }
+    #links-layer.has-focus .link:not(.focus) { opacity: 0.35; }
+    body.dragging-task #links-layer { opacity: 0.25; }
+
     .task-bar {
+      z-index: 2;
       position: absolute;
       top: 4px;
       height: 22px;
@@ -489,6 +498,18 @@
             <span>Show baseline drift</span>
           </label>
           <div class="pt-1.5 border-t border-slate-100 flex flex-col gap-1.5">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Links between deliverables</div>
+            <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer hover:text-slate-900"
+                   title="A dashed line from the end of a deliverable to the start of each one that follows it (Predecessor column)">
+              <input type="checkbox" id="links-toggle" onchange="toggleLinkOption('show', this.checked)" checked class="accent-blue-600 cursor-pointer">
+              <span>Show links</span>
+            </label>
+            <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer hover:text-slate-900"
+                   title="When a deliverable ends later, the ones that follow it are pushed to start the next working day after it">
+              <input type="checkbox" id="auto-push-toggle" onchange="toggleLinkOption('push', this.checked)" checked class="accent-blue-600 cursor-pointer">
+              <span>Push what follows when one slips</span>
+            </label>
+            <div class="pt-1.5 border-t border-slate-100"></div>
             <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Hours tracking</div>
             <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer hover:text-slate-900"
                    title="A bar above the plan: hours booked against the estimate, with the theoretical progress as a line">
@@ -746,6 +767,13 @@
                   class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs outline-none focus:border-blue-600"></select>
         </div>
         <div class="col-span-2 flex flex-col gap-1">
+          <label for="task-after-input" class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Follows (ref)</label>
+          <input type="text" id="task-after-input" list="ref-options" placeholder="e.g. D-001 — or D-001, D-004 when it waits for several"
+                 class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs outline-none focus:border-blue-600">
+          <datalist id="ref-options"></datalist>
+          <span class="text-[10px] text-slate-500">It starts once these have ended: when one of them slips, it is pushed later with it.</span>
+        </div>
+        <div class="col-span-2 flex flex-col gap-1">
           <label for="task-comment-input" class="text-[11px] font-bold text-slate-600 uppercase tracking-wider">Comment</label>
           <input type="text" id="task-comment-input" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs outline-none focus:border-blue-600">
         </div>
@@ -992,6 +1020,8 @@
       trackingActivities: true,
       trackingTheory: true,
       capacityUnit: 'fte',
+      showLinks: true,
+      autoPush: true,
       autoRefreshSeconds: 0,
       autoRefreshTimer: null,
       fetchInFlight: false,
@@ -1179,7 +1209,7 @@
     var FIELD_NAMES = {
       start: 'start date', end: 'end date', amount: 'amount', consumed: 'booked effort',
       title: 'title', ref: 'ref', trackId: 'line', stage: 'stage', comment: 'comment',
-      unit: 'unit', currency: 'currency', date: 'gate date'
+      unit: 'unit', currency: 'currency', date: 'gate date', predecessor: 'link (Predecessor)'
     };
 
     function formulasKept(kept) {
@@ -1522,7 +1552,8 @@
           consumed: typeof t.consumed === 'number' ? t.consumed : parseAmount(t.consumed),
           start: parseDateValue(t.start),
           end: parseDateValue(t.end),
-          comment: t.comment || ''
+          comment: t.comment || '',
+          predecessor: t.predecessor ? splitRefs(t.predecessor).join(', ') : ''
         };
       }).filter(function (t) {
         return isValidDate(t.start) && isValidDate(t.end);
@@ -1825,6 +1856,263 @@
       return { buckets: buckets, rows: rows, totals: totals };
     }
 
+    function splitRefs(text) {
+      return String(text === null || text === undefined ? '' : text).split(/[,;\n]+/).map(function (part) {
+        return part.trim();
+      }).filter(function (part) { return part !== ''; });
+    }
+
+    function looseRef(ref) {
+      return String(ref || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    }
+
+    function refLookup(tasks) {
+      var exact = {};
+      var loose = {};
+      tasks.forEach(function (t) {
+        var ref = String(t.ref || '').trim();
+        if (!ref) return;
+        (exact[ref] = exact[ref] || []).push(t);
+        (loose[looseRef(ref)] = loose[looseRef(ref)] || []).push(t);
+      });
+      return function (part) {
+        if (exact.hasOwnProperty(part)) return exact[part];
+        var key = looseRef(part);
+        return loose.hasOwnProperty(key) ? loose[key] : null;
+      };
+    }
+
+    function resolveRefs(text, lookup) {
+      var out = [];
+      splitRefs(text).forEach(function (part) {
+        var found = lookup(part);
+        if (!found && /\s/.test(part)) {
+          part.split(/\s+/).forEach(function (piece) { out.push({ text: piece, tasks: lookup(piece) || [] }); });
+        } else {
+          out.push({ text: part, tasks: found || [] });
+        }
+      });
+      return out;
+    }
+
+    function buildLinks() {
+      var lookup = refLookup(state.tasks);
+      var preds = {};
+      var succs = {};
+      var links = [];
+      state.tasks.forEach(function (t) {
+        if (!t.predecessor) return;
+        resolveRefs(t.predecessor, lookup).forEach(function (r) {
+          if (r.tasks.length !== 1 || r.tasks[0] === t) return;
+          var p = r.tasks[0];
+          if ((preds[t.id] || []).indexOf(p) !== -1) return;
+          links.push({ from: p, to: t });
+          (preds[t.id] = preds[t.id] || []).push(p);
+          (succs[p.id] = succs[p.id] || []).push(t);
+        });
+      });
+      var inLoop = {};
+      Object.keys(preds).forEach(function (id) {
+        var seen = {};
+        var stack = (preds[id] || []).slice();
+        while (stack.length) {
+          var n = stack.pop();
+          if (n.id === id) { inLoop[id] = true; break; }
+          if (seen[n.id]) continue;
+          seen[n.id] = true;
+          (preds[n.id] || []).forEach(function (x) { stack.push(x); });
+        }
+      });
+      return { links: links, preds: preds, succs: succs, inLoop: inLoop };
+    }
+
+    function isLateLink(link) {
+      return link.to.start <= link.from.end;
+    }
+
+    function nextWorkingDay(date) {
+      var d = addDays(date, 1);
+      if (d.getDay() === 6) return addDays(d, 2);
+      if (d.getDay() === 0) return addDays(d, 1);
+      return d;
+    }
+
+    function latestPredecessorEnd(task, graph) {
+      var latest = null;
+      (graph.preds[task.id] || []).forEach(function (p) {
+        if (!latest || p.end > latest) latest = p.end;
+      });
+      return latest;
+    }
+
+    function settleLinks(triggers, opts) {
+      var options = opts || {};
+      var result = { followers: [], selfMoved: [] };
+      if (!state.autoPush || !triggers.length) return result;
+      var graph = buildLinks();
+      if (!graph.links.length) return result;
+      var fixed = {};
+      triggers.forEach(function (t) { fixed[t.id] = true; });
+      var moved = {};
+      var order = [];
+      var pushLater = function (task, keepEnd) {
+        if (graph.inLoop[task.id]) return false;
+        var latest = latestPredecessorEnd(task, graph);
+        if (!latest || task.start > latest) return false;
+        var target = nextWorkingDay(latest);
+        if (!moved[task.id]) {
+          moved[task.id] = { task: task, before: { start: task.start, end: task.end } };
+          order.push(task.id);
+        }
+        if (keepEnd && task.end >= target) {
+          task.start = target;
+        } else {
+          var shift = daysBetween(task.start, target);
+          task.start = target;
+          task.end = addDays(task.end, shift);
+        }
+        return true;
+      };
+      var queue = triggers.slice();
+      if (options.self) {
+        triggers.forEach(function (t) {
+          var before = { start: t.start, end: t.end };
+          if (pushLater(t, options.keepEnd && options.keepEnd[t.id])) {
+            result.selfMoved.push({ task: t, taskId: t.id, rowNum: t.rowNum, before: before,
+                                    after: { start: t.start, end: t.end } });
+          }
+        });
+      }
+      var guard = 0;
+      while (queue.length && guard++ < 20000) {
+        var t = queue.shift();
+        (graph.succs[t.id] || []).forEach(function (s) {
+          if (fixed[s.id]) return;
+          if (pushLater(s, false)) queue.push(s);
+        });
+      }
+      order.forEach(function (id) {
+        var m = moved[id];
+        if (fixed[id]) return;
+        result.followers.push({ taskId: m.task.id, rowNum: m.task.rowNum, before: m.before,
+                                after: { start: m.task.start, end: m.task.end } });
+      });
+      return result;
+    }
+
+    function linkLabel(task) {
+      return task.ref || ('“' + task.title + '”');
+    }
+
+    function describeSettled(settled, lead) {
+      var parts = [];
+      if (settled.selfMoved.length) {
+        var t = settled.selfMoved[0].task;
+        var graph = buildLinks();
+        var after = (graph.preds[t.id] || []).map(linkLabel).join(', ');
+        parts.push(linkLabel(t) + ' follows ' + after + ', so it starts ' + toISO(t.start) + ' at the earliest');
+      }
+      if (settled.followers.length) {
+        var names = settled.followers.slice(0, 4).map(function (f) {
+          var task = findTask(f.taskId, f.rowNum);
+          return task ? linkLabel(task) : 'row ' + f.rowNum;
+        });
+        parts.push(settled.followers.length + ' deliverable(s) that follow ' + (lead ? linkLabel(lead) : 'it') +
+          ' moved later: ' + names.join(', ') + (settled.followers.length > 4 ? '…' : ''));
+      }
+      if (parts.length) showFloatingToast(parts.join(' — ') + ' (Ctrl+Z undoes it)', 'success');
+    }
+
+    function applyFollowerDates(followers, reverse) {
+      (followers || []).forEach(function (f) {
+        var task = findTask(f.taskId, f.rowNum);
+        if (!task) return;
+        var d = reverse ? f.before : f.after;
+        task.start = d.start;
+        task.end = d.end;
+      });
+    }
+
+    function syncFollowers(followers, reverse) {
+      if (!followers || !followers.length) return;
+      var updates = followers.map(function (f) {
+        var task = findTask(f.taskId, f.rowNum);
+        var d = reverse ? f.before : f.after;
+        return { rowNum: task ? rowKey(task) : f.rowNum, start: toISO(d.start), end: toISO(d.end) };
+      });
+      callBackend('updateTaskDatesBatch', [updates, state.connectedSheetId],
+        function () { updateStatus('Connected', 'connected'); },
+        function (err) {
+          console.error('moving the followers failed:', err);
+          applyFollowerDates(followers, !reverse);
+          refreshAfterEdit();
+          showFloatingToast('The deliverables that follow were not moved in the sheet: ' +
+            ((err && err.message) || err), 'error');
+        });
+    }
+
+    function followsTransitively(task, ancestor, graph) {
+      var seen = {};
+      var stack = (graph.preds[task.id] || []).slice();
+      while (stack.length) {
+        var n = stack.pop();
+        if (n === ancestor) return true;
+        if (seen[n.id]) continue;
+        seen[n.id] = true;
+        (graph.preds[n.id] || []).forEach(function (x) { stack.push(x); });
+      }
+      return false;
+    }
+
+    function alignFormToPredecessors(form) {
+      if (!state.autoPush || !form.predecessor) return;
+      var lookup = refLookup(state.tasks);
+      var latest = null;
+      resolveRefs(form.predecessor, lookup).forEach(function (r) {
+        if (r.tasks.length === 1 && (!latest || r.tasks[0].end > latest)) latest = r.tasks[0].end;
+      });
+      if (!latest || form.start > latest) return;
+      var target = nextWorkingDay(latest);
+      var shift = daysBetween(form.start, target);
+      form.start = target;
+      form.end = addDays(form.end, shift);
+    }
+
+    function lateLinks() {
+      return buildLinks().links.filter(isLateLink);
+    }
+
+    function fixLateLinks() {
+      if (state.readOnly) {
+        showFloatingToast('Uncheck Read-Only to push the deliverables');
+        return;
+      }
+      if (!ensureWritable()) return;
+      var targets = [];
+      lateLinks().forEach(function (l) { if (targets.indexOf(l.to) === -1) targets.push(l.to); });
+      if (!targets.length) {
+        showFloatingToast('Every linked deliverable already starts after the one it follows');
+        return;
+      }
+      var wasAuto = state.autoPush;
+      state.autoPush = true;
+      var settled = settleLinks(targets, { self: true });
+      state.autoPush = wasAuto;
+      var all = settled.selfMoved.concat(settled.followers);
+      if (!all.length) return;
+      var entry = {
+        kind: 'batch',
+        before: all.map(function (m) { return { rowNum: m.rowNum, start: m.before.start, end: m.before.end }; }),
+        after: all.map(function (m) { return { rowNum: m.rowNum, start: m.after.start, end: m.after.end }; })
+      };
+      pushHistory(entry);
+      closeChecksModal();
+      refreshAfterEdit();
+      syncBatchDatesToBackend(entry.after.map(function (m) {
+        return { rowNum: m.rowNum, start: toISO(m.start), end: toISO(m.end) };
+      }), 'Links respected', entry, entry.before);
+    }
+
     function loadColor(demand, capacity) {
       if (!(capacity > 0)) {
         return demand > 0.005
@@ -2095,7 +2383,7 @@
       var parts = [];
       source.tasks.forEach(function (t) {
         parts.push(t.rowNum, t.ref, t.trackId, t.stage, t.unit, t.title, t.amount, t.currency,
-                   t.consumed, toISO(t.start), toISO(t.end), t.comment);
+                   t.consumed, toISO(t.start), toISO(t.end), t.comment, t.predecessor);
       });
       source.gates.forEach(function (g) {
         parts.push(g.sheetName, g.rowNum, g.name, toISO(g.date), g.type);
@@ -2261,12 +2549,12 @@
         units: ['Systems', 'Frontend', 'Backend', 'QA'],
         yRows: ['Track_1', 'Track_2', 'Track_3', 'Track_4'],
         tasks: [
-          { rowNum: 2, id: 'demo_1', trackId: 'Track_1', stage: 'Stage 1: Concept & Specs', unit: 'Systems', title: 'System architecture specification', amount: 260, currency: 'MH', start: iso(yr, mo, 1), end: iso(yr, mo, 25), comment: 'Draft ready', consumed: share(260, 1.05) },
-          { rowNum: 3, id: 'demo_2', trackId: 'Track_1', stage: 'Stage 1: Concept & Specs', unit: 'Systems', title: 'Security audit external voucher', amount: 15000, currency: 'EUR', start: iso(yr, mo, 15), end: iso(yr, mo + 1, 10), comment: 'External contractor fee' },
-          { rowNum: 4, id: 'demo_3', trackId: 'Track_2', stage: 'Stage 2: Architecture & Design', unit: 'Frontend', title: 'Frontend UI components', amount: 390, currency: 'MH', start: iso(yr, mo, 10), end: iso(yr, mo + 1, 5), comment: 'React / Tailwind', consumed: share(390, 0.6) },
-          { rowNum: 5, id: 'demo_4', trackId: 'Track_3', stage: 'Stage 2: Architecture & Design', unit: 'Backend', title: 'Database schema design', amount: 130, currency: 'MH', start: iso(yr, mo, 5), end: iso(yr, mo, 28), comment: 'PostgreSQL', consumed: share(130, 0.9) },
-          { rowNum: 6, id: 'demo_5', trackId: 'Track_4', stage: 'Stage 3: Testing & Validation', unit: 'QA', title: 'API integration testing', amount: 520, currency: 'MH', start: iso(yr, mo + 1, 1), end: iso(yr, mo + 1, 28), comment: 'Automated suites' },
-          { rowNum: 7, id: 'demo_6', trackId: 'Track_2', stage: 'Stage 2: Architecture & Design', unit: 'Frontend', title: 'Quality & governance sign-off', amount: 0, currency: 'MH', start: iso(yr, mo, 18), end: iso(yr, mo + 1, 2), comment: 'Zero-effort deliverable' }
+          { rowNum: 2, id: 'demo_1', ref: 'D-1', trackId: 'Track_1', stage: 'Stage 1: Concept & Specs', unit: 'Systems', title: 'System architecture specification', amount: 260, currency: 'MH', start: iso(yr, mo, 1), end: iso(yr, mo, 25), comment: 'Draft ready', consumed: share(260, 1.05) },
+          { rowNum: 3, id: 'demo_2', ref: 'D-2', trackId: 'Track_1', stage: 'Stage 1: Concept & Specs', unit: 'Systems', title: 'Security audit external voucher', amount: 15000, currency: 'EUR', start: iso(yr, mo, 15), end: iso(yr, mo + 1, 10), comment: 'External contractor fee' },
+          { rowNum: 4, id: 'demo_3', ref: 'D-3', trackId: 'Track_2', stage: 'Stage 2: Architecture & Design', unit: 'Frontend', title: 'Frontend UI components', amount: 390, currency: 'MH', start: iso(yr, mo, 10), end: iso(yr, mo + 1, 5), comment: 'React / Tailwind', consumed: share(390, 0.6) },
+          { rowNum: 5, id: 'demo_4', ref: 'D-4', trackId: 'Track_3', stage: 'Stage 2: Architecture & Design', unit: 'Backend', title: 'Database schema design', amount: 130, currency: 'MH', start: iso(yr, mo, 5), end: iso(yr, mo, 28), comment: 'PostgreSQL', consumed: share(130, 0.9) },
+          { rowNum: 6, id: 'demo_5', ref: 'D-5', trackId: 'Track_4', stage: 'Stage 3: Testing & Validation', unit: 'QA', title: 'API integration testing', amount: 520, currency: 'MH', start: iso(yr, mo + 1, 1), end: iso(yr, mo + 1, 28), comment: 'Automated suites', predecessor: 'D-4' },
+          { rowNum: 7, id: 'demo_6', ref: 'D-6', trackId: 'Track_2', stage: 'Stage 2: Architecture & Design', unit: 'Frontend', title: 'Quality & governance sign-off', amount: 0, currency: 'MH', start: iso(yr, mo, 18), end: iso(yr, mo + 1, 2), comment: 'Zero-effort deliverable' }
         ],
         gates: [
           { rowNum: 2, sheetName: 'gates-system', name: 'SR Gate 1: Concept review', date: iso(yr, mo, 12), type: 'sys_review', isHc: false },
@@ -2883,6 +3171,7 @@
           ? 'No deliverable matches the current filters.'
           : 'The connected sheet has no dated deliverable in its "plan" tab.');
         updateCollisionBadge(collisions);
+        renderLinks();
         return;
       }
       renderEmptyState(null);
@@ -2915,6 +3204,90 @@
       });
 
       updateCollisionBadge(collisions);
+      renderLinks();
+    }
+
+    function linkPath(a, b) {
+      var stub = 8;
+      var x1 = a.x + a.w;
+      var y1 = a.top + a.h / 2;
+      var x2 = b.x;
+      var y2 = b.top + b.h / 2;
+      if (Math.abs(y1 - y2) < 1) {
+        if (x2 - x1 >= 14) return 'M' + x1 + ',' + y1 + 'H' + x2;
+        var top = Math.min(a.top, b.top);
+        return 'M' + (x1 - 4) + ',' + top + 'C' + (x1 - 4) + ',' + (top - 11) + ' ' + (x2 + 4) + ',' + (top - 11) +
+          ' ' + (x2 + 4) + ',' + (top - 1);
+      }
+      if (x2 - x1 >= 2 * stub) return 'M' + x1 + ',' + y1 + 'H' + (x2 - stub) + 'V' + y2 + 'H' + x2;
+      var edge = y2 > y1 ? a.rowTop + a.rowH : a.rowTop;
+      return 'M' + x1 + ',' + y1 + 'H' + (x1 + stub) + 'V' + edge + 'H' + (x2 - stub) + 'V' + y2 + 'H' + x2;
+    }
+
+    function renderLinks() {
+      var layer = $('rows-layer');
+      if (!layer) return;
+      var old = $('links-layer');
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      if (!state.showLinks) return;
+      var graph = buildLinks();
+      if (!graph.links.length) return;
+      var boxes = {};
+      Array.prototype.forEach.call(layer.querySelectorAll('.task-bar[data-task-id]'), function (el) {
+        var row = el.parentNode;
+        boxes[el.dataset.taskId] = { x: el.offsetLeft, w: el.offsetWidth, top: row.offsetTop + el.offsetTop,
+                                     h: el.offsetHeight, rowTop: row.offsetTop, rowH: row.offsetHeight };
+      });
+      var NS = 'http://www.w3.org/2000/svg';
+      var svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('id', 'links-layer');
+      svg.setAttribute('width', Math.max(layer.scrollWidth, state.totalDays * state.dayWidth));
+      svg.setAttribute('height', layer.scrollHeight);
+      svg.setAttribute('aria-hidden', 'true');
+      var defs = document.createElementNS(NS, 'defs');
+      [['link-arrow', '#64748b'], ['link-arrow-late', '#dc2626'], ['link-arrow-focus', '#0f172a']].forEach(function (m) {
+        var marker = document.createElementNS(NS, 'marker');
+        marker.setAttribute('id', m[0]);
+        marker.setAttribute('viewBox', '0 0 8 8');
+        marker.setAttribute('refX', '8');
+        marker.setAttribute('refY', '4');
+        marker.setAttribute('markerWidth', '7');
+        marker.setAttribute('markerHeight', '7');
+        marker.setAttribute('markerUnits', 'userSpaceOnUse');
+        marker.setAttribute('orient', 'auto');
+        var tip = document.createElementNS(NS, 'path');
+        tip.setAttribute('d', 'M0,0 L8,4 L0,8 z');
+        tip.setAttribute('fill', m[1]);
+        marker.appendChild(tip);
+        defs.appendChild(marker);
+      });
+      svg.appendChild(defs);
+      var drawn = 0;
+      graph.links.forEach(function (link) {
+        var a = boxes[link.from.id];
+        var b = boxes[link.to.id];
+        if (!a || !b) return;
+        var path = document.createElementNS(NS, 'path');
+        path.setAttribute('d', linkPath(a, b));
+        path.setAttribute('class', 'link' + (isLateLink(link) ? ' late' : ''));
+        path.setAttribute('data-from', link.from.id);
+        path.setAttribute('data-to', link.to.id);
+        svg.appendChild(path);
+        drawn++;
+      });
+      if (drawn) layer.insertBefore(svg, layer.firstChild);
+    }
+
+    function focusLinks(taskId) {
+      var svg = $('links-layer');
+      if (!svg) return;
+      var any = false;
+      Array.prototype.forEach.call(svg.querySelectorAll('.link'), function (path) {
+        var on = !!taskId && (path.getAttribute('data-from') === taskId || path.getAttribute('data-to') === taskId);
+        if (on) any = true;
+        path.classList.toggle('focus', on);
+      });
+      svg.classList.toggle('has-focus', any);
     }
 
     function computeDensityRange(tasks) {
@@ -3313,13 +3686,17 @@
         m.task.start = m.to.start;
         m.task.end = m.to.end;
       });
+      var settled = settleLinks(resolvePlan.map(function (m) { return m.task; }), { self: false });
       var entry = { kind: 'batch', before: before, after: after };
+      if (settled.followers.length) entry.followers = settled.followers;
       pushHistory(entry);
       closeResolveModal();
       refreshAfterEdit();
       syncBatchDatesToBackend(after.map(function (m) {
         return { rowNum: m.rowNum, start: toISO(m.start), end: toISO(m.end) };
       }), 'Overlaps resolved', entry, before);
+      syncFollowers(settled.followers, false);
+      describeSettled(settled, null);
       resolvePlan = null;
     }
 
@@ -3672,16 +4049,22 @@
       var orderBefore = state.yTracks.slice();
       moveTrackToSeam(trackId, above, below, stage);
       applyTaskPatch(task, after);
+      var settled = settleLinks([task], { self: true });
+      after.start = task.start;
+      after.end = task.end;
       var entry = { kind: 'details', taskId: task.id, rowNum: task.rowNum, before: before, after: after,
                     orderBefore: orderBefore, orderAfter: state.yTracks.slice() };
+      if (settled.followers.length) entry.followers = settled.followers;
       pushHistory(entry);
       refreshAfterEdit();
 
       pushTrackOrder();
       if (pinCell || trackId !== previous.trackId ||
-          toISO(newStart) !== toISO(previous.start) || toISO(newEnd) !== toISO(previous.end)) {
+          toISO(after.start) !== toISO(previous.start) || toISO(after.end) !== toISO(previous.end)) {
         syncTaskFieldsToBackend(task, after, entry, before);
       }
+      syncFollowers(settled.followers, false);
+      describeSettled(settled, task);
       showFloatingToast(alone
         ? 'Line “' + trackLabelOf(trackId) + '” moved' + (above ? ' below ' + trackLabelOf(above) : ' to the top')
         : '“' + task.title + '” now has its own line', 'success');
@@ -3773,19 +4156,23 @@
       origins.forEach(function (g) {
         g.task.start = addDays(g.start, shiftDays);
         g.task.end = (g.task === draggedTask && draggedEnd) ? draggedEnd : addDays(g.end, shiftDays);
-        after.push({ rowNum: g.task.rowNum, start: g.task.start, end: g.task.end });
       });
 
       if (newTrackId && draggedTask) {
         applyTaskPatch(draggedTask, { trackId: newTrackId, stage: state.trackStageMap[newTrackId] || draggedTask.stage });
       }
+      var settled = settleLinks(origins.map(function (g) { return g.task; }), { self: true });
+      after = origins.map(function (g) { return { rowNum: g.task.rowNum, start: g.task.start, end: g.task.end }; });
 
       var entry = { kind: 'batch', before: before, after: after };
+      if (settled.followers.length) entry.followers = settled.followers;
       pushHistory(entry);
       refreshAfterEdit();
       syncBatchDatesToBackend(after.map(function (m) {
         return { rowNum: m.rowNum, start: toISO(m.start), end: toISO(m.end) };
       }), origins.length + ' deliverables moved', entry, before);
+      syncFollowers(settled.followers, false);
+      describeSettled(settled, null);
       if (newTrackId && draggedTask) {
         syncTrackFieldOnly(draggedTask, newTrackId);
       }
@@ -3808,30 +4195,48 @@
       var after = { start: newStart, end: newEnd, trackId: newTrackId, stage: targetStage };
 
       applyTaskPatch(task, after);
+      var settled = settleLinks([task], { self: true });
+      after.start = task.start;
+      after.end = task.end;
       var entry = { kind: 'details', taskId: task.id, rowNum: task.rowNum, before: before, after: after };
+      if (settled.followers.length) entry.followers = settled.followers;
       pushHistory(entry);
       refreshAfterEdit();
       syncTaskFieldsToBackend(task, after, entry, before);
+      syncFollowers(settled.followers, false);
       showFloatingToast('Moved to track ' + newTrackId +
         (targetStage && targetStage !== before.stage ? ' (stage: ' + targetStage + ')' : ''));
+      describeSettled(settled, task);
     }
 
     function applyTaskDates(task, newStart, newEnd, previous) {
       var snapshot = { start: task.start, end: task.end };
       task.start = newStart;
       task.end = newEnd;
+      var keepEnd = {};
+      keepEnd[task.id] = toISO(newEnd) === toISO(previous.end) && toISO(newStart) !== toISO(previous.start);
+      var settled = settleLinks([task], { self: true, keepEnd: keepEnd });
+      if (toISO(task.start) === toISO(previous.start) && toISO(task.end) === toISO(previous.end) &&
+          !settled.followers.length) {
+        refreshAfterEdit();
+        describeSettled(settled, task);
+        return;
+      }
       var entry = {
         kind: 'task',
         rowNum: task.rowNum,
         taskId: task.id,
         before: previous,
-        after: { start: newStart, end: newEnd }
+        after: { start: task.start, end: task.end }
       };
+      if (settled.followers.length) entry.followers = settled.followers;
       pushHistory(entry);
       calculateDateBounds();
       renderPlanner();
       if (state.summaryPanelOpen) renderSummaryPanel();
       syncTaskChangeToBackend(task, entry, snapshot);
+      syncFollowers(settled.followers, false);
+      describeSettled(settled, task);
     }
 
     function showDragHud(e, task, start, end, trackId) {
@@ -4146,6 +4551,10 @@
           return { rowNum: m.rowNum, start: toISO(m.start), end: toISO(m.end) };
         }), reverse ? 'Reschedule undone' : 'Reschedule redone');
       }
+      if (entry.followers && entry.followers.length) {
+        applyFollowerDates(entry.followers, reverse);
+        syncFollowers(entry.followers, reverse);
+      }
 
       calculateDateBounds();
       renderPlanner();
@@ -4203,6 +4612,9 @@
       var put = function (key, value) { if (value !== undefined && hasColumn(key)) patch[key] = value; };
       ['title', 'ref', 'trackId', 'stage', 'comment', 'unit', 'amount', 'consumed']
         .forEach(function (key) { put(key, form[key]); });
+      if (form.predecessor !== undefined && (hasColumn('predecessor') || form.predecessor !== '')) {
+        patch.predecessor = form.predecessor;
+      }
       var ownRef = form.ref !== undefined ? form.ref : task.ref;
       if (patch.trackId !== undefined && ownRef && patch.trackId === ownRef) patch.trackId = '';
       if (form.start !== undefined) patch.start = toISO(form.start);
@@ -4212,6 +4624,9 @@
       callBackend('updateTaskFields', [key || rowKey(task, snapshot), patch, state.connectedSheetId],
         function () {
           updateStatus('Connected', 'connected');
+          if (patch.predecessor !== undefined && state.columns && !state.columns.predecessor) {
+            state.columns.predecessor = { column: '', header: 'Predecessor', byPosition: false };
+          }
           showFloatingToast('Deliverable saved', 'success');
         },
         function (err) {
@@ -4304,9 +4719,9 @@
     }
 
     function attachTooltip(barEl, task) {
-      barEl.addEventListener('mouseenter', function () { showTaskTooltip(task); });
+      barEl.addEventListener('mouseenter', function () { showTaskTooltip(task); focusLinks(task.id); });
       barEl.addEventListener('mousemove', function (e) { positionTooltip(e); });
-      barEl.addEventListener('mouseleave', hideTooltip);
+      barEl.addEventListener('mouseleave', function () { hideTooltip(); focusLinks(null); });
       barEl.addEventListener('focus', function () { showTaskTooltip(task); });
       barEl.addEventListener('blur', hideTooltip);
     }
@@ -4342,9 +4757,29 @@
         amountLine +
         'Start: ' + toISO(task.start) + '<br/>' +
         'End: ' + toISO(task.end) + ' (' + duration + ' days)' +
+        linkTooltipLines(task) +
         (task.comment ? '<br/>Comment: ' + escapeHtml(task.comment) : '') +
         (state.readOnly ? '' : '<br/><span style="color:#94a3b8">Double-click to edit</span>');
       tooltip.style.display = 'block';
+    }
+
+    function linkTooltipLines(task) {
+      if (!task.predecessor && !state.tasks.some(function (t) { return t.predecessor; })) return '';
+      var graph = buildLinks();
+      var html = '';
+      var preds = graph.preds[task.id] || [];
+      var succs = graph.succs[task.id] || [];
+      if (preds.length) {
+        html += '<br/>Follows: <strong>' + preds.map(function (p) {
+          var late = task.start <= p.end;
+          return escapeHtml(linkLabel(p)) + (late ? ' <span style="color:#fca5a5">(ends ' + toISO(p.end) + ', after this starts)</span>' : '');
+        }).join(', ') + '</strong>';
+      }
+      if (succs.length) {
+        html += '<br/>Followed by: <strong>' + succs.map(function (x) { return escapeHtml(linkLabel(x)); }).join(', ') + '</strong>';
+      }
+      if (graph.inLoop[task.id]) html += '<br/><span style="color:#fca5a5">In a loop of links: nothing is pushed around it</span>';
+      return html;
     }
 
     function positionTooltip(e) {
@@ -4401,6 +4836,24 @@
       activities: { key: 'trackingActivities', storage: 'tracking_activities', input: 'tracking-activities-toggle' },
       theory: { key: 'trackingTheory', storage: 'tracking_theory', input: 'tracking-theory-toggle' }
     };
+
+    function toggleLinkOption(which, checked) {
+      if (which === 'show') {
+        state.showLinks = !!checked;
+        storageSet('show_links', state.showLinks ? '1' : '0');
+        var input = $('links-toggle');
+        if (input) input.checked = state.showLinks;
+        if (state.minDate) renderTasksAndTracks();
+      } else if (which === 'push') {
+        state.autoPush = !!checked;
+        storageSet('auto_push', state.autoPush ? '1' : '0');
+        var push = $('auto-push-toggle');
+        if (push) push.checked = state.autoPush;
+        showFloatingToast(state.autoPush
+          ? 'Linked deliverables are pushed later when the one they follow slips'
+          : 'Linked deliverables stay where they are: a late link is drawn in red');
+      }
+    }
 
     function toggleTracking(which, checked) {
       var pref = TRACKING_PREFS[which];
@@ -4607,6 +5060,10 @@
       $('task-consumed-input').title = canBook ? '' : 'Add a column headed “Consumed” to the plan tab to book effort.';
       $('task-currency-input').value = base.currency === 'EUR' ? 'EUR' : 'MH';
       $('task-unit-input').value = base.unit || '';
+      $('task-after-input').value = base.predecessor || '';
+      $('ref-options').innerHTML = state.tasks.filter(function (t) { return t.ref && t !== task; }).map(function (t) {
+        return '<option value="' + escapeHtml(t.ref) + '">' + escapeHtml(t.title) + '</option>';
+      }).join('');
 
       $('task-modal-meta').innerHTML = creating
         ? 'The deliverable is appended to the bottom of the <strong>plan</strong> tab. ' +
@@ -4696,17 +5153,33 @@
       var amount = rawAmount === '' ? 0 : Number(rawAmount);
       var rawConsumed = $('task-consumed-input').value.trim();
       var consumed = rawConsumed === '' ? 0 : Number(rawConsumed);
+      var predecessor = splitRefs($('task-after-input').value).join(', ');
 
       if (!title) { showTaskModalError('A title is required.'); return null; }
       if (!start || !end) { showTaskModalError('Both dates must be valid.'); return null; }
       if (end < start) { showTaskModalError('The end date cannot precede the start date.'); return null; }
       if (!isFinite(amount) || amount < 0) { showTaskModalError('The amount must be a positive number.'); return null; }
       if (!isFinite(consumed) || consumed < 0) { showTaskModalError('The booked effort must be a positive number.'); return null; }
+      if (predecessor) {
+        var lookup = refLookup(state.tasks);
+        var graph = buildLinks();
+        var problems = [];
+        resolveRefs(predecessor, lookup).forEach(function (r) {
+          if (looseRef(r.text) === looseRef(ref)) problems.push('a deliverable cannot follow itself');
+          else if (!r.tasks.length) problems.push('“' + r.text + '” is not the ref of a deliverable on the chart');
+          else if (r.tasks.length > 1) problems.push('“' + r.text + '” is the ref of several deliverables');
+          else if (editingTask && followsTransitively(r.tasks[0], editingTask, graph)) {
+            problems.push(r.text + ' already comes after this one');
+          }
+        });
+        if (problems.length) { showTaskModalError('Follows: ' + problems.join('; ') + '.'); return null; }
+      }
 
       $('task-modal-error').classList.add('hidden');
       return {
         title: title, ref: ref, trackId: trackId, stage: stage, start: start, end: end,
-        comment: comment, unit: unit, currency: currency, amount: amount, consumed: consumed
+        comment: comment, unit: unit, currency: currency, amount: amount, consumed: consumed,
+        predecessor: predecessor
       };
     }
 
@@ -4722,7 +5195,8 @@
     }
 
     function applyTaskEdit(task, form) {
-      var keys = ['title', 'ref', 'trackId', 'stage', 'start', 'end', 'comment', 'unit', 'currency', 'amount', 'consumed'];
+      var keys = ['title', 'ref', 'trackId', 'stage', 'start', 'end', 'comment', 'unit', 'currency', 'amount', 'consumed',
+                  'predecessor'];
       var before = {};
       keys.forEach(function (k) { before[k] = task[k]; });
 
@@ -4747,10 +5221,31 @@
         });
       }
 
+      if (before.ref && form.ref !== before.ref) {
+        state.tasks.forEach(function (t) {
+          if (t === task || !t.predecessor) return;
+          var parts = splitRefs(t.predecessor);
+          var renamed = parts.map(function (p) { return looseRef(p) === looseRef(before.ref) ? form.ref : p; });
+          if (renamed.join(', ') === parts.join(', ')) return;
+          var sibling = { taskId: t.id, rowNum: t.rowNum, key: rowKey(t),
+                          before: { predecessor: t.predecessor }, after: { predecessor: renamed.join(', ') } };
+          t.predecessor = sibling.after.predecessor;
+          lineSiblings.push(sibling);
+        });
+      }
+
       applyTaskPatch(task, form);
+      var settled = { followers: [], selfMoved: [] };
+      if (toISO(form.start) !== toISO(before.start) || toISO(form.end) !== toISO(before.end) ||
+          form.predecessor !== before.predecessor) {
+        settled = settleLinks([task], { self: true });
+        form.start = task.start;
+        form.end = task.end;
+      }
       var entry = { kind: 'details', taskId: task.id, rowNum: task.rowNum, before: before, after: form };
-      if (lineRename) {
-        entry.lineRename = lineRename;
+      if (settled.followers.length) entry.followers = settled.followers;
+      if (lineRename || lineSiblings.length) {
+        if (lineRename) entry.lineRename = lineRename;
         entry.siblings = lineSiblings;
       }
 
@@ -4770,6 +5265,8 @@
       syncTaskFieldsToBackend(task, form, entry, before);
       if (entry.siblings && entry.siblings.length) syncSiblings(entry.siblings, false);
       if (lineRename) pushTrackOrder();
+      syncFollowers(settled.followers, false);
+      describeSettled(settled, task);
     }
 
     function renameLineInPlace(from, to) {
@@ -4825,13 +5322,20 @@
     }
 
     function createTaskFromForm(form) {
+      var startedAt = form.start;
+      alignFormToPredecessors(form);
+      if (toISO(startedAt) !== toISO(form.start)) {
+        showFloatingToast('“' + form.title + '” follows ' + form.predecessor + ', so it starts ' + toISO(form.start), 'success');
+      }
       updateStatus('Adding deliverable…', 'syncing');
-      callBackend('addTask', [{
+      var payload = {
         title: form.title, ref: form.ref, trackId: form.trackId, stage: form.stage,
         start: toISO(form.start), end: toISO(form.end), comment: form.comment,
         unit: form.unit, currency: form.currency === 'EUR' ? 'EUR' : '', amount: form.amount,
         consumed: form.consumed
-      }, state.connectedSheetId],
+      };
+      if (form.predecessor) payload.predecessor = form.predecessor;
+      callBackend('addTask', [payload, state.connectedSheetId],
         function (res) {
           updateStatus('Connected', 'connected');
           var rowNum = (res && res.rowNum) || 0;
@@ -4843,8 +5347,11 @@
             rowNum: rowNum, id: 'task_' + rowNum, ref: form.ref, trackId: form.trackId, stage: form.stage,
             unit: form.unit, title: form.title, amount: form.amount, currency: form.currency,
             mh: form.currency === 'EUR' ? 0 : form.amount, consumed: form.consumed,
-            start: form.start, end: form.end, comment: form.comment
+            start: form.start, end: form.end, comment: form.comment, predecessor: form.predecessor || ''
           };
+          if (form.predecessor && state.columns && !state.columns.predecessor) {
+            state.columns.predecessor = { column: '', header: 'Predecessor', byPosition: false };
+          }
           state.tasks.push(task);
           applyTaskPatch(task, {});
           pushHistory({ kind: 'create', taskId: task.id, rowNum: rowNum });
@@ -6086,6 +6593,10 @@
             ? '<div class="text-slate-500 font-mono text-[10px] mt-0.5">row' + (c.rows.length > 1 ? 's ' : ' ') +
               escapeHtml(c.rows.join(', ')) + '</div>'
             : '') +
+          (c.code === 'link-late' && lateLinks().length
+            ? '<button type="button" onclick="fixLateLinks()" class="mt-1.5 px-2.5 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded-md font-semibold text-[11px]">' +
+              'Push them after the one they follow</button>'
+            : '') +
           '</div></div>';
       };
       var warnings = checks.filter(function (c) { return c.level === 'warn'; });
@@ -6100,7 +6611,7 @@
       if (state.columns) {
         html += '<div class="mt-3 mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Columns read from the plan tab</div>' +
           '<table class="w-full text-[11px]"><tbody>' +
-          ['ref', 'title', 'trackId', 'stage', 'amount', 'start', 'end', 'comment', 'currency', 'unit', 'consumed']
+          ['ref', 'title', 'trackId', 'stage', 'amount', 'start', 'end', 'comment', 'currency', 'unit', 'consumed', 'predecessor']
             .map(function (key) {
               var c = state.columns[key];
               return '<tr class="border-b border-slate-100"><td class="py-1 pr-3 font-semibold text-slate-700">' +
@@ -6210,6 +6721,8 @@
         state[pref.key] = storageGet(pref.storage, '1') === '1';
       });
       state.capacityUnit = storageGet('capacity_unit', 'fte') === 'h' ? 'h' : 'fte';
+      state.showLinks = storageGet('show_links', '1') === '1';
+      state.autoPush = storageGet('auto_push', '1') === '1';
       state.readOnly = storageGet('read_only', '1') === '1';
       state.summaryViewMode = storageGet('summary_view_mode', 'units');
       var seconds = parseInt(storageGet('auto_refresh_seconds', '0'), 10);
@@ -6240,6 +6753,11 @@
         var input = $(pref.input);
         if (input) input.checked = state[pref.key];
       });
+
+      var linksToggle = $('links-toggle');
+      if (linksToggle) linksToggle.checked = state.showLinks;
+      var pushToggle = $('auto-push-toggle');
+      if (pushToggle) pushToggle.checked = state.autoPush;
 
       var baselineToggle = $('baseline-toggle');
       if (baselineToggle) baselineToggle.checked = state.showBaseline;
@@ -6399,6 +6917,8 @@
     window.closeTaskModal = closeTaskModal;
     window.saveTaskModal = saveTaskModal;
     window.toggleTracking = toggleTracking;
+    window.toggleLinkOption = toggleLinkOption;
+    window.fixLateLinks = fixLateLinks;
     window.openHoursModal = openHoursModal;
     window.closeHoursModal = closeHoursModal;
     window.addHoursRow = addHoursRow;

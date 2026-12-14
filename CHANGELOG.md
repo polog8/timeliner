@@ -2,7 +2,7 @@
 
 Récapitulatif de tout ce qui a été corrigé et ajouté depuis la version initiale
 du dossier `Code` (commit `2f04b22`, `code.gs` 290 lignes + `index.html` 2015 lignes).
-État actuel : `code.gs` 2 092 lignes, `index.html` 6 440 lignes, `portfolio.html` 2 212 lignes,
+État actuel : `code.gs` 2 243 lignes, `index.html` 6 960 lignes, `portfolio.html` 2 401 lignes,
 plus un dossier `Template`.
 
 Les fonctions et la logique de fonctionnement d'origine ont été conservées — voir
@@ -17,7 +17,8 @@ par **[v5]** (section 7 : les tracks deviennent automatiques, et le portfolio
 gagne ses vues, ses filtres et ses jeux de plans enregistrés), ceux de la sixième par
 **[v6]** (section 8 : les correctifs issus de l'audit des erreurs d'utilisation), ceux
 de la septième par **[v7]** (section 9 : la capacité en heures et la barre de suivi du
-pointage, dans le planner et le portfolio).
+pointage, dans le planner et le portfolio), ceux de la huitième par **[v8]** (section 10 :
+l'enchaînement des livrables).
 
 ---
 
@@ -879,3 +880,74 @@ la théorie, le reste dans l'estimation. Le bloc de contrôle du README du class
 Les limites tiennent toujours : jamais exécuté dans un vrai projet Apps Script, et
 l'apparence des fenêtres (Tailwind) n'est pas vérifiée à l'écran — la barre de suivi,
 elle, a son propre style et l'est.
+
+---
+
+## 10. Huitième série **[v8]** — l'enchaînement des livrables
+
+### 10.1 Un lien par Ref, dans la feuille
+
+- Nouvelle colonne facultative **Predecessor** dans l'onglet `plan` : la Ref du livrable
+  que celui-ci suit, ou plusieurs séparées par des virgules. C'est une Ref, pas une
+  formule ni un numéro de ligne, donc le lien survit aux lignes insérées et aux dates
+  déplacées.
+- La colonne n'est lue que sous son en-tête (ou After, Après, Prédécesseur) : une colonne
+  « Lien » qui contient des adresses de documents n'est jamais lue ni écrite comme un lien.
+  Lier depuis l'outil ajoute la colonne quand elle manque, dans la première colonne
+  entièrement vide.
+
+### 10.2 Quand un livrable glisse, la suite suit
+
+- Un livrable lié ne commence jamais avant la fin de celui qu'il suit.
+- Déplacer ou rallonger un livrable dans le planner pousse ce qui le suit et commencerait
+  trop tôt au premier jour ouvré après sa fin (le lundi s'il finit un vendredi), en
+  gardant sa durée, de proche en proche. Ce qui a de la marge ne bouge pas.
+- Valable pour un glisser, un redimensionnement, un changement de ligne, une sélection
+  multiple, la résolution des chevauchements et l'éditeur. Un livrable glissé avant la fin
+  de ce qu'il suit revient juste après, et l'outil dit pourquoi.
+- Tout se défait d'un seul Ctrl+Z, et tout est écrit dans la feuille en un seul envoi.
+- Une date changée directement dans la feuille ne pousse rien. Le lien passe en rouge, le
+  contrôle des données le signale, et son panneau pousse la suite en un clic.
+- L'option *Push what follows when one slips* du menu View coupe ce comportement.
+
+### 10.3 Les liens à l'écran
+
+- Une ligne en pointillés va de la fin d'un livrable au début de celui qui le suit, avec
+  une flèche. Elle passe derrière les barres, les bandeaux de stage et les étiquettes
+  qu'elle croise. Elle est rouge quand le suivant commence trop tôt.
+- Au survol d'un livrable, ses liens passent au premier plan et les autres s'estompent ;
+  l'infobulle dit ce qu'il suit et ce qui le suit.
+- Le portfolio dessine les mêmes liens, à l'intérieur de chaque plan.
+- Le menu View permet de les masquer, dans le planner comme dans le portfolio.
+
+### 10.4 L'éditeur
+
+- Champ *Follows (ref)*, avec la liste des Refs. Une Ref inconnue, un livrable qui se
+  suivrait lui-même ou une boucle sont refusés, avec la raison.
+- Renommer une Ref dans l'éditeur la renomme partout où elle est suivie.
+- Un nouveau livrable lié est placé d'emblée après celui qu'il suit.
+
+### 10.5 Contrôle des données
+
+Nouveaux signalements : lien vers une Ref absente du plan, vers une Ref portée par
+plusieurs lignes, livrable qui se suit lui-même, boucle, livrable qui commence avant la
+fin de celui qu'il suit et, pour information, lien vers un livrable sans dates.
+
+### 10.6 Modèle
+
+Colonne N « Predecessor » avec douze enchaînements d'exemple, le long des lignes et d'une
+ligne à l'autre ; `D-020` en attend deux. Aucun ne commence avant la fin de ce qu'il suit,
+donc le modèle ne lève toujours aucun avertissement.
+
+### 10.7 Vérification
+
+- **backend** : 18 contrôles (lecture, création de la colonne à côté d'une colonne
+  « Lien », listes de Refs, formule gardée, les six signalements) ;
+- **planner, de bout en bout** sur la vraie page et le vrai backend : 40 contrôles
+  (tracé de la fin au début et derrière les barres, poussée avec week-end, marge
+  respectée, annuler et rétablir, livrable glissé trop tôt, éditeur, boucle et Ref
+  inconnue refusées, renommage, poussée coupée puis rattrapée en un clic, feuille sans la
+  colonne, sélection multiple) ;
+- **portfolio** : 11 contrôles ;
+- **modèle** : relu par le vrai backend, sans avertissement ;
+- toutes les suites précédentes restent vertes, et le code reste sans commentaires.
